@@ -1,6 +1,7 @@
 param(
   [string]$ResourceGroup = "tradingbox-rg",
-  [string]$ApiApp = "tradingbox-api-satya"
+  [string]$ApiApp = "tradingbox-api-satya",
+  [string]$PythonVersion = "3.12"
 )
 
 $ErrorActionPreference = "Stop"
@@ -53,9 +54,18 @@ New-Item -ItemType Directory .\deploy-api | Out-Null
 Copy-Item -Path "$ProjectRoot\app", "$ProjectRoot\requirements.txt", "$DeploymentRoot\startup.sh" -Destination .\deploy-api -Recurse
 Get-ChildItem -Path .\deploy-api -Recurse -Directory -Filter __pycache__ |
   Remove-Item -Recurse -Force
+
+$StartupPath = Join-Path (Resolve-Path .\deploy-api) "startup.sh"
+$StartupContent = [System.IO.File]::ReadAllText($StartupPath)
+$Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+[System.IO.File]::WriteAllText($StartupPath, ($StartupContent -replace "`r`n", "`n"), $Utf8NoBom)
+
 Remove-Item -Force .\api.zip -ErrorAction SilentlyContinue
 tar.exe -a -cf .\api.zip -C .\deploy-api app requirements.txt startup.sh
 tar.exe -tf .\api.zip | Select-Object -First 20
+
+az webapp config set --resource-group $ResourceGroup --name $ApiApp `
+  --linux-fx-version "PYTHON|$PythonVersion"
 
 az webapp config appsettings set --resource-group $ResourceGroup --name $ApiApp --settings `
   SCM_DO_BUILD_DURING_DEPLOYMENT=true `
@@ -65,7 +75,7 @@ az webapp config appsettings set --resource-group $ResourceGroup --name $ApiApp 
   PYTHONPATH=/home/site/wwwroot
 
 az webapp config set --resource-group $ResourceGroup --name $ApiApp `
-  --startup-file "python -m uvicorn --app-dir /home/site/wwwroot app.main:app --host 0.0.0.0 --port 8000"
+  --startup-file "bash /home/site/wwwroot/startup.sh"
 
 $deploySucceeded = $false
 for ($attempt = 1; $attempt -le 3; $attempt++) {

@@ -670,15 +670,26 @@ This packages:
 
 - `app/`
 - `requirements.txt`
-- `deployment/startup.sh` as a legacy/diagnostic helper
+- `deployment/startup.sh`
 
 The active Azure API startup command should be:
 
 ```text
-python -m uvicorn --app-dir /home/site/wwwroot app.main:app --host 0.0.0.0 --port 8000
+bash /home/site/wwwroot/startup.sh
 ```
 
-Do not set the API startup command back to `bash /home/site/wwwroot/startup.sh`. Oryx may omit `startup.sh` from the final output, which causes `No such file or directory` during container startup.
+Use Python 3.12 for the API App Service. Python 3.14 caused unreliable Oryx dependency builds for the pandas/yfinance stack and startup logs like `ModuleNotFoundError: No module named 'app'` when the deployment content was not fully built/extracted.
+
+The deploy script sets:
+
+```text
+PYTHON|3.12
+SCM_DO_BUILD_DURING_DEPLOYMENT=true
+ENABLE_ORYX_BUILD=true
+WEBSITES_PORT=8000
+PORT=8000
+PYTHONPATH=/home/site/wwwroot
+```
 
 It deploys to:
 
@@ -717,9 +728,10 @@ Backend:
 
 ```text
 fastapi
-uvicorn[standard]
+uvicorn
 yfinance
 pandas
+numpy
 ta
 requests
 ```
@@ -749,7 +761,7 @@ typescript
 
 - Do not commit real API keys.
 - A Gemini key was previously exposed in chat/logs. Rotate that key before using the project seriously.
-- If Azure API logs show `No module named 'app'`, check that the deployment zip was created with `tar.exe` and contains paths like `app/main.py`, not `app\main.py`.
+- If Azure API logs show `No module named 'app'`, check that the App Service is on `PYTHON|3.12`, the startup command is `bash /home/site/wwwroot/startup.sh`, and the deployment zip contains `app/main.py`, `requirements.txt`, and `startup.sh` at the zip root.
 - If frontend dependency install fails because of certificate issues, run:
 
 ```powershell

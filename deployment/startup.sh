@@ -4,6 +4,14 @@ set -e
 echo "TradingBox startup"
 echo "Current directory: $(pwd)"
 
+for VENV_DIR in /home/site/wwwroot/antenv /tmp/*/antenv; do
+  if [ -f "$VENV_DIR/bin/activate" ]; then
+    echo "Activating virtual environment: $VENV_DIR"
+    . "$VENV_DIR/bin/activate"
+    break
+  fi
+done
+
 APP_MAIN=$(find "$(pwd)" /home/site/wwwroot /tmp -maxdepth 5 -path "*/app/main.py" -print 2>/dev/null | head -n 1)
 
 if [ -z "$APP_MAIN" ]; then
@@ -20,4 +28,7 @@ echo "Using app directory: $APP_DIR"
 cd "$APP_DIR"
 export PYTHONPATH="$APP_DIR:$PYTHONPATH"
 
-exec python -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}"
+APP_PORT="${PORT:-${WEBSITES_PORT:-8000}}"
+echo "Starting API on port: $APP_PORT"
+
+exec python -m uvicorn app.main:app --host 0.0.0.0 --port "$APP_PORT"
