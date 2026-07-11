@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.npm-cache/
+
+# Logs
+*.log
+api-logs*/
+
+# Azure deployment build outputs
+*.zip
+deployment/deploy-api/
+deployment/deploy-frontend/
+
+# Local Codex/agent workspace files
+.agents/
+.codex/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
