@@ -44,13 +44,13 @@ a {
 }
 
 .app-nav {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   width: min(1100px, 100%);
   min-height: 64px;
   margin: 0 auto;
   padding: 0 20px;
   align-items: center;
-  justify-content: space-between;
   gap: 18px;
 }
 
@@ -63,6 +63,7 @@ a {
 .menu-links {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -84,6 +85,290 @@ a {
   color: var(--accent-strong);
 }
 
+.nav-credit-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 11px;
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.nav-credit-pill span {
+  text-transform: capitalize;
+}
+
+.nav-credit-pill strong {
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.nav-credit-pill-user {
+  border-color: rgba(2, 122, 72, 0.26);
+  background: #ecfdf3;
+}
+
+.nav-credit-pill-user strong {
+  color: var(--success);
+}
+.profile-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.profile-menu > .menu-link {
+  cursor: default;
+}
+
+.profile-submenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: none;
+  min-width: 168px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--surface);
+  box-shadow: 0 16px 30px rgba(23, 32, 42, 0.12);
+}
+
+.profile-menu:hover .profile-submenu,
+.profile-menu:focus-within .profile-submenu {
+  display: grid;
+}
+
+.profile-submenu-link {
+  border-radius: 6px;
+  padding: 9px 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.profile-submenu-link:hover,
+.profile-submenu-link-active {
+  background: #eff4ff;
+  color: var(--accent-strong);
+}
+.credits-dashboard {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  background: #ffffff;
+}
+
+.credits-dashboard-header {
+  display: grid;
+  gap: 2px;
+}
+
+.credits-dashboard-header strong {
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.25;
+}
+
+.credits-progress {
+  overflow: hidden;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e4e7ec;
+}
+
+.credits-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.credits-paid,
+.credits-alert,
+.credits-error,
+.credits-success {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.credits-paid {
+  color: var(--warning);
+}
+
+.credits-alert,
+.credits-error {
+  color: var(--danger);
+}
+
+.credits-success {
+  color: var(--success);
+}
+
+.credits-purchase-button {
+  min-height: 34px;
+  border: 1px solid #b6c9f8;
+  padding: 0 10px;
+  background: #eff4ff;
+  color: var(--accent-strong);
+  font-size: 0.8rem;
+}
+
+.credits-purchase-button:hover:not(:disabled) {
+  background: #dbe8ff;
+}
+.credits-login-link,
+.profile-login-button {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: #ffffff;
+  color: var(--accent-strong);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.credits-login-link:hover,
+.profile-login-button:hover {
+  background: #eff4ff;
+}
+
+.purchase-credit-control {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.purchase-credit-control .metric-label {
+  grid-column: 1 / -1;
+}
+
+.purchase-credit-control input {
+  min-height: 46px;
+}
+
+.purchase-credit-control button {
+  padding: 0 16px;
+}
+
+
+.profile-layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  width: min(900px, 100%);
+  margin: 0 auto;
+  gap: 24px;
+}
+
+.profile-sidebar {
+  align-self: start;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  background: var(--surface);
+}
+
+.profile-sidebar-link {
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.profile-sidebar-link:hover,
+.profile-sidebar-link-active {
+  background: #eff4ff;
+  color: var(--accent-strong);
+}
+
+.profile-content {
+  min-width: 0;
+}
+.profile-credits-panel {
+  width: min(720px, 100%);
+  margin: 0 auto;
+}
+
+.profile-credits-summary {
+  display: grid;
+  gap: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 22px;
+  background: var(--surface);
+}
+
+.profile-credits-summary strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.profile-credits-paid {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+
+.profile-credits-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.profile-credits-actions button {
+  min-width: 132px;
+  padding: 0 18px;
+}
+
+.secondary-button {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #eef2f7;
+}
+.signup-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.signup-cta-button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  color: var(--accent-strong);
+}
 .page-shell {
   min-height: 100vh;
   padding: 48px 20px;
@@ -128,8 +413,109 @@ h1 {
 
 .input-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px;
+  grid-template-columns: minmax(0, 1fr) 132px 180px;
   gap: 12px;
+}
+.fibonacci-toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: -4px 0 18px;
+}
+
+.fibonacci-extension-toggle {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0;
+  padding: 0 12px;
+  background: #f8fafc;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.fibonacci-extension-toggle input {
+  width: 16px;
+  min-height: auto;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--success);
+}
+
+.fibonacci-extension-toggle small {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.fibonacci-extension-panel {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0 0 18px;
+  padding: 16px;
+  background: #ffffff;
+}
+
+.fibonacci-extension-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.fibonacci-extension-panel-header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.fibonacci-extension-grid,
+.fibonacci-intraday-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fibonacci-extension-grid > div {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  background: #f8fafc;
+}
+
+.fibonacci-extension-grid strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 1.25rem;
+  line-height: 1.1;
+}
+
+.fibonacci-target-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fibonacci-target-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #344054;
+  font-size: 0.9rem;
+}
+
+.fibonacci-target-list strong {
+  margin: 0;
+  font-size: 0.95rem;
 }
 
 .symbol-search {
@@ -174,6 +560,17 @@ button:hover:not(:disabled) {
 button:disabled {
   cursor: wait;
   opacity: 0.72;
+}
+.nav-logout-button {
+  min-height: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.nav-logout-button:hover:not(:disabled) {
+  background: #eef2f7;
+  color: var(--text);
 }
 
 .symbol-suggestions {
@@ -303,9 +700,27 @@ button:disabled {
 }
 
 .chart-header h2 {
-  margin: 6px 0 0;
+  margin: 0;
   font-size: 1.2rem;
   line-height: 1.2;
+}
+
+.chart-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.chart-current-price {
+  border: 1px solid rgba(2, 122, 72, 0.24);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: #ecfdf3;
+  color: var(--success);
+  font-size: 0.82rem;
+  font-weight: 800;
 }
 
 .chart-badge {
@@ -881,21 +1296,42 @@ button:disabled {
 @media (max-width: 640px) {
   .app-nav {
     align-items: flex-start;
-    flex-direction: column;
+    grid-template-columns: 1fr;
     padding: 14px 16px;
   }
 
   .menu-links {
     width: 100%;
+    justify-content: flex-start;
     overflow-x: auto;
     padding-bottom: 2px;
+  }
+
+  .credits-dashboard {
+    width: 100%;
   }
 
   .menu-link {
     flex: 0 0 auto;
   }
+  .profile-menu {
+    flex: 0 0 auto;
+  }
 
-  .page-shell {
+  .profile-submenu {
+    right: auto;
+    left: 0;
+  }
+
+  .profile-layout {
+    grid-template-columns: 1fr;
+  }
+  .purchase-credit-control {
+    grid-template-columns: 1fr;
+  }
+
+
+.page-shell {
     padding: 28px 16px;
   }
 
@@ -948,5 +1384,413 @@ button:disabled {
 
   h1 {
     font-size: 1.6rem;
+  }
+}
+
+.elliott-analysis-panel {
+  width: min(1060px, 100%);
+}
+
+.elliott-input-row {
+  grid-template-columns: minmax(0, 1fr) 160px;
+}
+
+.elliott-results {
+  display: grid;
+  gap: 18px;
+}
+
+.elliott-bias-strip,
+.elliott-section {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.elliott-bias-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+}
+
+.elliott-bias-strip > div {
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+  background: #f8fafc;
+}
+
+.elliott-bias-strip span,
+.elliott-section-header p,
+.elliott-metric-grid span,
+.elliott-wave-card span,
+.elliott-wave-card small,
+.elliott-recommendation dt,
+.elliott-recommendation p {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.elliott-bias-strip strong {
+  font-size: 1.35rem;
+  line-height: 1.15;
+}
+
+.elliott-bias-bullish {
+  border-color: rgba(2, 122, 72, 0.28);
+}
+
+.elliott-bias-bullish strong {
+  color: var(--success);
+}
+
+.elliott-bias-bearish {
+  border-color: rgba(180, 35, 24, 0.28);
+}
+
+.elliott-bias-bearish strong {
+  color: var(--danger);
+}
+
+.elliott-section {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+
+.elliott-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.elliott-section-header h2 {
+  margin: 0 0 5px;
+  font-size: 1.12rem;
+}
+
+.elliott-section-header p {
+  max-width: 680px;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.elliott-section-header > span {
+  flex: 0 0 auto;
+  border: 1px solid #b6c9f8;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #eff4ff;
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.elliott-metric-grid,
+.elliott-wave-grid,
+.elliott-recommendation-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.elliott-metric-grid > div,
+.elliott-wave-card,
+.elliott-recommendation {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 13px;
+  background: #f8fafc;
+}
+
+.elliott-metric-grid > div,
+.elliott-wave-card {
+  display: grid;
+  gap: 6px;
+}
+
+.elliott-metric-grid strong,
+.elliott-wave-card strong {
+  font-size: 1.08rem;
+  line-height: 1.2;
+}
+
+.elliott-wave-card p {
+  margin: 0;
+  color: #344054;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.elliott-recommendation {
+  display: grid;
+  gap: 12px;
+}
+
+.elliott-recommendation-buy {
+  border-color: rgba(2, 122, 72, 0.26);
+}
+
+.elliott-recommendation-sell {
+  border-color: rgba(180, 35, 24, 0.26);
+}
+
+.elliott-recommendation-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.elliott-recommendation-title strong {
+  font-size: 1rem;
+}
+
+.elliott-recommendation-buy .elliott-recommendation-title strong {
+  color: var(--success);
+}
+
+.elliott-recommendation-sell .elliott-recommendation-title strong {
+  color: var(--danger);
+}
+
+.elliott-recommendation-title span {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 8px;
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.elliott-recommendation dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.elliott-recommendation dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.elliott-recommendation dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.elliott-recommendation p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+@media (max-width: 760px) {
+  .elliott-input-row,
+  .elliott-bias-strip,
+  .elliott-metric-grid,
+  .elliott-wave-grid,
+  .elliott-recommendation-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .elliott-section-header {
+    display: grid;
+  }
+}
+
+.volatility-analysis-panel {
+  width: min(1060px, 100%);
+}
+
+.volatility-input-row {
+  grid-template-columns: minmax(0, 1fr) 160px;
+}
+
+.volatility-results {
+  display: grid;
+  gap: 18px;
+}
+
+.volatility-summary-strip,
+.volatility-section {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.volatility-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+}
+
+.volatility-summary-strip > div {
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+  background: #f8fafc;
+}
+
+.volatility-summary-strip span,
+.volatility-section-header p,
+.volatility-close-grid span,
+.volatility-close-grid small,
+.volatility-plan-title span,
+.volatility-target-list span,
+.volatility-stop-row span {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.volatility-summary-strip strong {
+  color: var(--text);
+  font-size: 1.25rem;
+  line-height: 1.15;
+}
+
+.volatility-section {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+
+.volatility-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.volatility-section-header h2 {
+  margin: 0 0 5px;
+  font-size: 1.12rem;
+}
+
+.volatility-section-header p {
+  max-width: 720px;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.volatility-section-header > span {
+  flex: 0 0 auto;
+  border: 1px solid #b6c9f8;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #eff4ff;
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.volatility-close-grid,
+.volatility-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.volatility-plan-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.volatility-close-grid > div,
+.volatility-plan {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 13px;
+  background: #f8fafc;
+}
+
+.volatility-close-grid > div {
+  display: grid;
+  gap: 6px;
+}
+
+.volatility-close-grid strong {
+  font-size: 1.08rem;
+  line-height: 1.2;
+}
+
+.volatility-plan {
+  display: grid;
+  gap: 14px;
+}
+
+.volatility-plan-buy {
+  border-color: rgba(2, 122, 72, 0.26);
+}
+
+.volatility-plan-sell {
+  border-color: rgba(180, 35, 24, 0.26);
+}
+
+.volatility-plan-title,
+.volatility-stop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.volatility-plan-title strong {
+  font-size: 1.32rem;
+}
+
+.volatility-plan-buy .volatility-plan-title strong {
+  color: var(--success);
+}
+
+.volatility-plan-sell .volatility-plan-title strong {
+  color: var(--danger);
+}
+
+.volatility-target-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.volatility-target-list > div {
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  background: #ffffff;
+}
+
+.volatility-target-list strong,
+.volatility-stop-row strong {
+  font-size: 1rem;
+}
+
+.volatility-stop-row {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .volatility-input-row,
+  .volatility-summary-strip,
+  .volatility-close-grid,
+  .volatility-plan-grid,
+  .volatility-target-list {
+    grid-template-columns: 1fr;
+  }
+
+  .volatility-section-header {
+    display: grid;
   }
 }

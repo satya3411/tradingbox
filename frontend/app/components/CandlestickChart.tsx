@@ -81,6 +81,25 @@ export type VolumeConfirmation = {
   volume_spike?: boolean | null;
 };
 
+export type FibonacciExtensionTarget = {
+  ratio: string | null;
+  level: number;
+};
+
+export type FibonacciOverlayLevel = {
+  ratio: string | null;
+  level: number;
+  description?: string | null;
+};
+
+export type PivotLevels = {
+  pivot?: number | null;
+  R1?: number | null;
+  S1?: number | null;
+  R2?: number | null;
+  S2?: number | null;
+};
+
 type CandlestickChartProps = {
   symbol: string;
   interval?: string;
@@ -88,6 +107,13 @@ type CandlestickChartProps = {
   optionConfirmation?: OptionConfirmation | null;
   tradeSetup?: ChartTradeSetup | null;
   volumeConfirmation?: VolumeConfirmation | null;
+  showExtensions?: boolean;
+  fibonacciExtensionTargets?: FibonacciExtensionTarget[];
+  showTodayFib?: boolean;
+  todayFibonacciRetracements?: FibonacciOverlayLevel[];
+  todayFibonacciExtensions?: FibonacciOverlayLevel[];
+  showPivotLevels?: boolean;
+  pivotLevels?: PivotLevels | null;
 };
 
 type IndicatorKey = "volume" | "rsi" | "macd" | "fibonacci";
@@ -153,6 +179,17 @@ function toNumber(value: string | number | null | undefined): number | null {
   }
 
   return value;
+}
+
+function formatPrice(value: number | null) {
+  if (typeof value !== "number") {
+    return "N/A";
+  }
+
+  return value.toLocaleString(undefined, {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2
+  });
 }
 
 function getRsiValue(row: IndicatorDataRow) {
@@ -226,26 +263,43 @@ function sortByTime<T extends { time: Time }>(items: T[]) {
   return items.sort((first, second) => Number(first.time) - Number(second.time));
 }
 
-function buildFibonacciLevels(candles: CandlestickData<Time>[]) {
+function getCandleSwing(candles: CandlestickData<Time>[]) {
   if (!candles.length) {
-    return [];
+    return null;
   }
 
   const high = Math.max(...candles.map((candle) => candle.high));
   const low = Math.min(...candles.map((candle) => candle.low));
   const range = high - low;
+
   if (range <= 0) {
+    return null;
+  }
+
+  return {
+    high,
+    low,
+    range,
+    isUpMove: candles[candles.length - 1].close >= candles[0].close
+  };
+}
+
+function buildFibonacciLevels(candles: CandlestickData<Time>[]) {
+  const swing = getCandleSwing(candles);
+  if (!swing) {
     return [];
   }
 
-  const isUpMove = candles[candles.length - 1].close >= candles[0].close;
   const ratios = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
   return ratios.map((ratio) => ({
     ratio,
-    price: isUpMove ? high - range * ratio : low + range * ratio
+    price: swing.isUpMove
+      ? swing.high - swing.range * ratio
+      : swing.low + swing.range * ratio
   }));
 }
+
 
 function getVolumeSma(rows: IndicatorDataRow[], index: number, windowSize = 20) {
   const windowRows = rows.slice(Math.max(0, index - windowSize + 1), index + 1);
@@ -402,7 +456,14 @@ export default function CandlestickChart({
   period = "5d",
   optionConfirmation = null,
   tradeSetup = null,
-  volumeConfirmation = null
+  volumeConfirmation = null,
+  showExtensions = false,
+  fibonacciExtensionTargets = [],
+  showTodayFib = false,
+  todayFibonacciRetracements = [],
+  todayFibonacciExtensions = [],
+  showPivotLevels = false,
+  pivotLevels = null
 }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -415,6 +476,9 @@ export default function CandlestickChart({
   const signalMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const chartDataRef = useRef<ChartSeriesData | null>(null);
   const fibonacciLinesRef = useRef<IPriceLine[]>([]);
+  const fibonacciExtensionSeriesRef = useRef<ISeriesApi<"Line">[]>([]);
+  const intradayFibonacciSeriesRef = useRef<ISeriesApi<"Line">[]>([]);
+  const pivotLevelLinesRef = useRef<IPriceLine[]>([]);
   const maxPainLineRef = useRef<IPriceLine | null>(null);
   const tradeSetupLinesRef = useRef<IPriceLine[]>([]);
   const rsiReferenceLinesRef = useRef<IPriceLine[]>([]);
@@ -430,6 +494,7 @@ export default function CandlestickChart({
   const [selectedSignalRules, setSelectedSignalRules] =
     useState<SelectedSignalRules>(defaultSelectedSignalRules);
   const [chartError, setChartError] = useState("");
+  const [currentPrice, setCurrentPrice] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const optionBias = getOptionBias(optionConfirmation);
   const optionBiasClass = optionBias.toLowerCase();
@@ -450,6 +515,44 @@ export default function CandlestickChart({
     fibonacciLinesRef.current = [];
   }
 
+  function clearFibonacciExtensionLines() {
+    const chart = chartRef.current;
+    if (!chart) {
+      fibonacciExtensionSeriesRef.current = [];
+      return;
+    }
+
+    fibonacciExtensionSeriesRef.current.forEach((series) => {
+      chart.removeSeries(series);
+    });
+    fibonacciExtensionSeriesRef.current = [];
+  }
+
+  function clearIntradayFibonacciLines() {
+    const chart = chartRef.current;
+    if (!chart) {
+      intradayFibonacciSeriesRef.current = [];
+      return;
+    }
+
+    intradayFibonacciSeriesRef.current.forEach((series) => {
+      chart.removeSeries(series);
+    });
+    intradayFibonacciSeriesRef.current = [];
+  }
+
+  function clearPivotLevelLines() {
+    const candleSeries = candleSeriesRef.current;
+    if (!candleSeries) {
+      pivotLevelLinesRef.current = [];
+      return;
+    }
+
+    pivotLevelLinesRef.current.forEach((line) => {
+      candleSeries.removePriceLine(line);
+    });
+    pivotLevelLinesRef.current = [];
+  }
   function clearRsiReferenceLines() {
     const rsiSeries = rsiSeriesRef.current;
     if (!rsiSeries) {
@@ -513,7 +616,7 @@ export default function CandlestickChart({
       {
         price: setup.stop_loss,
         color: "#b42318",
-        title: "SL",
+        title: "Stop",
         lineStyle: 2
       }
     ];
@@ -621,6 +724,153 @@ export default function CandlestickChart({
     );
   }
 
+  function drawFibonacciExtensionLines(
+    targets: FibonacciExtensionTarget[],
+    isVisible: boolean
+  ) {
+    clearFibonacciExtensionLines();
+
+    const chart = chartRef.current;
+    const data = chartDataRef.current;
+    const firstCandle = data?.candles[0];
+    const lastCandle = data?.candles[data.candles.length - 1];
+
+    if (!isVisible || !chart || !firstCandle || !lastCandle || !targets.length) {
+      return;
+    }
+
+    fibonacciExtensionSeriesRef.current = targets
+      .filter((target) => typeof target.level === "number" && !Number.isNaN(target.level))
+      .map((target) => {
+        const label = target.ratio ? `${target.ratio} Target` : "Extension Target";
+        const series = chart.addSeries(LineSeries, {
+          color: "rgba(2, 122, 72, 0.86)",
+          lineWidth: 2,
+          lineStyle: 1,
+          priceLineVisible: false,
+          lastValueVisible: true,
+          title: label
+        });
+
+        series.setData([
+          { time: firstCandle.time, value: target.level },
+          { time: lastCandle.time, value: target.level }
+        ]);
+        series.createPriceLine({
+          price: target.level,
+          color: "rgba(2, 122, 72, 0.86)",
+          lineWidth: 2,
+          lineStyle: 1,
+          axisLabelVisible: true,
+          title: label
+        });
+
+        return series;
+      });
+  }
+  function drawIntradayFibonacciLines(
+    retracements: FibonacciOverlayLevel[],
+    extensions: FibonacciOverlayLevel[],
+    isVisible: boolean
+  ) {
+    clearIntradayFibonacciLines();
+
+    const chart = chartRef.current;
+    const data = chartDataRef.current;
+    const firstCandle = data?.candles[0];
+    const lastCandle = data?.candles[data.candles.length - 1];
+
+    if (!isVisible || !chart || !firstCandle || !lastCandle) {
+      return;
+    }
+
+    const levels = [
+      ...retracements.map((level) => ({
+        ...level,
+        label: level.ratio
+          ? `${level.ratio} Retracement`
+          : "Retracement",
+        color: "rgba(37, 99, 235, 0.78)",
+        lineStyle: 2 as const,
+        lineWidth: 1 as const
+      })),
+      ...extensions.map((level) => ({
+        ...level,
+        label: level.ratio ? `${level.ratio} Extension` : "Extension",
+        color: "rgba(2, 122, 72, 0.86)",
+        lineStyle: 1 as const,
+        lineWidth: 2 as const
+      }))
+    ].filter((level) => typeof level.level === "number" && !Number.isNaN(level.level));
+
+    intradayFibonacciSeriesRef.current = levels.map((level) => {
+      const series = chart.addSeries(LineSeries, {
+        color: level.color,
+        lineWidth: level.lineWidth,
+        lineStyle: level.lineStyle,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        title: level.label
+      });
+
+      series.setData([
+        { time: firstCandle.time, value: level.level },
+        { time: lastCandle.time, value: level.level }
+      ]);
+      series.createPriceLine({
+        price: level.level,
+        color: level.color,
+        lineWidth: level.lineWidth,
+        lineStyle: level.lineStyle,
+        axisLabelVisible: true,
+        title: `${level.label} ${level.level.toFixed(2)}`
+      });
+
+      return series;
+    });
+  }
+
+  function drawPivotLevelLines(levels: PivotLevels | null | undefined, isVisible: boolean) {
+    clearPivotLevelLines();
+
+    const candleSeries = candleSeriesRef.current;
+    if (!isVisible || !candleSeries || !levels) {
+      return;
+    }
+
+    const pivotEntries: {
+      label: string;
+      price?: number | null;
+      color: string;
+      lineStyle: 0 | 1 | 2 | 3 | 4;
+    }[] = [
+      { label: "Pivot", price: levels.pivot, color: "#2563eb", lineStyle: 0 },
+      { label: "R1", price: levels.R1, color: "#b42318", lineStyle: 2 },
+      { label: "S1", price: levels.S1, color: "#027a48", lineStyle: 2 },
+      { label: "R2", price: levels.R2, color: "#7f1d1d", lineStyle: 1 },
+      { label: "S2", price: levels.S2, color: "#065f46", lineStyle: 1 }
+    ];
+
+    pivotLevelLinesRef.current = pivotEntries
+      .filter(
+        (entry): entry is {
+          label: string;
+          price: number;
+          color: string;
+          lineStyle: 0 | 1 | 2 | 3 | 4;
+        } => typeof entry.price === "number" && !Number.isNaN(entry.price)
+      )
+      .map((entry) =>
+        candleSeries.createPriceLine({
+          price: entry.price,
+          color: entry.color,
+          lineWidth: entry.label === "Pivot" ? 2 : 1,
+          lineStyle: entry.lineStyle,
+          axisLabelVisible: true,
+          title: `${entry.label} ${entry.price.toFixed(2)}`
+        })
+      );
+  }
   function applySelectedIndicators(
     data: ChartSeriesData,
     selection: SelectedIndicators
@@ -656,6 +906,9 @@ export default function CandlestickChart({
     updatePaneHeights(selection);
     drawRsiReferenceLines(selection);
     drawFibonacciLines(data, selection);
+    clearFibonacciExtensionLines();
+    clearIntradayFibonacciLines();
+    drawPivotLevelLines(pivotLevels, showPivotLevels);
     drawMaxPainLine(optionConfirmation);
     drawTradeSetupLines(tradeSetup);
     signalMarkersRef.current?.setMarkers(
@@ -812,6 +1065,7 @@ export default function CandlestickChart({
     return () => {
       resizeObserver.disconnect();
       clearFibonacciLines();
+      clearFibonacciExtensionLines();
       clearRsiReferenceLines();
       clearMaxPainLine();
       clearTradeSetupLines();
@@ -837,6 +1091,25 @@ export default function CandlestickChart({
     }
   }, [selectedIndicators]);
 
+  useEffect(() => {
+    clearFibonacciExtensionLines();
+  }, [fibonacciExtensionTargets, showExtensions]);
+
+  useEffect(() => {
+    clearIntradayFibonacciLines();
+  }, [
+    todayFibonacciRetracements,
+    todayFibonacciExtensions,
+    showTodayFib
+  ]);
+
+  useEffect(() => {
+    if (chartDataRef.current) {
+      drawPivotLevelLines(pivotLevels, showPivotLevels);
+    } else {
+      clearPivotLevelLines();
+    }
+  }, [pivotLevels, showPivotLevels]);
   useEffect(() => {
     selectedSignalRulesRef.current = selectedSignalRules;
     if (chartDataRef.current) {
@@ -888,6 +1161,7 @@ export default function CandlestickChart({
     async function loadIndicatorData() {
       setIsLoading(true);
       setChartError("");
+      setCurrentPrice(null);
 
       try {
         const apiUrl = new URL("/indicators", window.location.origin);
@@ -957,6 +1231,7 @@ export default function CandlestickChart({
         };
 
         chartDataRef.current = nextChartData;
+        setCurrentPrice(candles[candles.length - 1].close);
         applySelectedIndicators(nextChartData, selectedIndicatorsRef.current);
       } catch (caughtError) {
         if (controller.signal.aborted) {
@@ -976,10 +1251,13 @@ export default function CandlestickChart({
         activeMacdHistogramSeries.setData([]);
         signalMarkersRef.current?.setMarkers([]);
         chartDataRef.current = null;
+        setCurrentPrice(null);
         clearFibonacciLines();
+        clearFibonacciExtensionLines();
         clearRsiReferenceLines();
         clearMaxPainLine();
         clearTradeSetupLines();
+        clearPivotLevelLines();
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false);
@@ -999,7 +1277,12 @@ export default function CandlestickChart({
       <div className="chart-header">
         <div>
           <span className="metric-label">TradingView chart</span>
-          <h2>{symbol.trim().toUpperCase() || "NIFTY"}</h2>
+          <div className="chart-title-row">
+            <h2>{symbol.trim().toUpperCase() || "NIFTY"}</h2>
+            <span className="chart-current-price">
+              Current {formatPrice(currentPrice)}
+            </span>
+          </div>
         </div>
         <div className="chart-badges">
           <span className="chart-badge">
@@ -1063,7 +1346,7 @@ export default function CandlestickChart({
           <span className="metric-label">{tradeSetup.type || "Trade setup"}</span>
           <span>Entry {tradeSetup.entry?.toFixed(2) || "N/A"}</span>
           <span>Target {tradeSetup.target?.toFixed(2) || "N/A"}</span>
-          <span>SL {tradeSetup.stop_loss?.toFixed(2) || "N/A"}</span>
+          <span>Stop {tradeSetup.stop_loss?.toFixed(2) || "N/A"}</span>
         </div>
       ) : null}
       <div ref={containerRef} className="chart-canvas chart-canvas-technical" />

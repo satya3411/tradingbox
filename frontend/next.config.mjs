@@ -10,7 +10,7 @@ const nextConfig = {
       );
     }
 
-    const resolvedApiBaseUrl = apiBaseUrl || "http://127.0.0.1:8000";
+    const resolvedApiBaseUrl = apiBaseUrl || "http://127.0.0.1:8090";
 
     return [
       {
@@ -26,12 +26,52 @@ const nextConfig = {
         destination: `${resolvedApiBaseUrl}/market_news`
       },
       {
+        source: "/credits",
+        destination: `${resolvedApiBaseUrl}/credits`
+      },
+      {
+        source: "/use-credit",
+        destination: `${resolvedApiBaseUrl}/use-credit`
+      },
+      {
+        source: "/payment/:path*",
+        destination: `${resolvedApiBaseUrl}/payment/:path*`
+      },
+      {
+        source: "/purchase-credit",
+        destination: `${resolvedApiBaseUrl}/purchase-credit`
+      },
+      {
+        source: "/purchase-credits",
+        destination: `${resolvedApiBaseUrl}/purchase-credits`
+      },
+      {
+        source: "/purchase_credits",
+        destination: `${resolvedApiBaseUrl}/purchase_credits`
+      },
+      {
         source: "/signal",
         destination: `${resolvedApiBaseUrl}/signal`
       },
       {
         source: "/signal/:path*",
         destination: `${resolvedApiBaseUrl}/signal/:path*`
+      },
+      {
+        source: "/signals/:path*",
+        destination: `${resolvedApiBaseUrl}/signals/:path*`
+      },
+      {
+        source: "/fib_trade/:path*",
+        destination: `${resolvedApiBaseUrl}/fib_trade/:path*`
+      },
+      {
+        source: "/elliott/:path*",
+        destination: `${resolvedApiBaseUrl}/elliott/:path*`
+      },
+      {
+        source: "/volatility/:path*",
+        destination: `${resolvedApiBaseUrl}/volatility/:path*`
       },
       {
         source: "/market/:path*",
@@ -42,3 +82,6 @@ const nextConfig = {
 };
 
 export default nextConfig;
+
+
+

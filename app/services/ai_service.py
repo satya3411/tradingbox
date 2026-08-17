@@ -9,7 +9,13 @@ import pandas as pd
 import requests
 
 from app.models.schema import MarketSnapshot, SignalResponse
-from app.services.indicator_service import calculate_indicators, detect_crossover
+from app.services.indicator_service import (
+    calculate_indicators,
+    detect_crossover,
+    generate_retracement_signal,
+)
+
+FIBONACCI_OHLCV_CONTEXT_ATTR = "fibonacci_ohlcv_context"
 
 REQUIRED_AI_ANALYSIS_KEYS = {"signal", "confidence", "reasoning", "risk"}
 REQUIRED_AI_TRADE_ANALYSIS_KEYS = {
@@ -37,6 +43,23 @@ def _number_or_none(value: object) -> float | None:
 
 def _round_price(value: float | None) -> float | None:
     return round(value, 2) if value is not None else None
+
+def _context_number(context: dict[str, object], *path: str) -> float | None:
+    current: object = context
+    for key in path:
+        if not isinstance(current, dict):
+            return None
+        current = current.get(key)
+
+    try:
+        return _number_or_none(current)
+    except (TypeError, ValueError):
+        return None
+
+
+def _get_fibonacci_ohlcv_context(data: pd.DataFrame) -> dict[str, object] | None:
+    context = data.attrs.get(FIBONACCI_OHLCV_CONTEXT_ATTR)
+    return context if isinstance(context, dict) else None
 
 
 def _get_latest_value(row: pd.Series, *columns: str) -> float | None:
@@ -67,6 +90,10 @@ def _prepare_signal_dataframe(df: pd.DataFrame) -> pd.DataFrame:
         data["close"] = data["Close"]
     if "volume" not in data.columns and "Volume" in data.columns:
         data["volume"] = data["Volume"]
+    if "high" not in data.columns and "High" in data.columns:
+        data["high"] = data["High"]
+    if "low" not in data.columns and "Low" in data.columns:
+        data["low"] = data["Low"]
     if "rsi" not in data.columns and "RSI" in data.columns:
         data["rsi"] = data["RSI"]
     if "ema_9" not in data.columns and "EMA_9" in data.columns:
@@ -106,6 +133,94 @@ def _calculate_volume_spike(
         "volume_spike": volume_sma is not None and latest_volume > volume_sma,
     }
 
+
+
+def _empty_retracement_signal(reason: str) -> dict[str, object]:
+    return {
+        "signal": "HOLD",
+        "trend": None,
+        "entry": None,
+        "entry_zone": None,
+        "stop_loss": None,
+        "stop_loss_ratio": None,
+        "retracement_levels": None,
+        "reason": reason,
+    }
+
+
+def _detect_retracement_trend(data: pd.DataFrame, latest: pd.Series) -> str:
+    latest_close = _get_latest_value(latest, "close", "Close")
+    ema_fast = _get_latest_value(latest, "ema_9", "EMA_9")
+    ema_slow = _get_latest_value(latest, "ema_21", "EMA_21")
+
+    if latest_close is not None and ema_fast is not None and ema_slow is not None:
+        if ema_fast > ema_slow and latest_close >= ema_slow:
+            return "up"
+        if ema_fast < ema_slow and latest_close <= ema_slow:
+            return "down"
+
+    close_values = pd.to_numeric(data["close"], errors="coerce").dropna()
+    if len(close_values) < 2:
+        return "up"
+
+    return "up" if float(close_values.iloc[-1]) >= float(close_values.iloc[0]) else "down"
+
+
+def _build_fibonacci_retracement_signal(
+    data: pd.DataFrame,
+    latest: pd.Series,
+    entry_price: float,
+) -> dict[str, object]:
+    ohlcv_context = _get_fibonacci_ohlcv_context(data)
+    swing_high = None
+    swing_low = None
+    candle_high = None
+    candle_low = None
+
+    if ohlcv_context is not None:
+        swing_high = _context_number(ohlcv_context, "swing_high")
+        swing_low = _context_number(ohlcv_context, "swing_low")
+        candle_high = _context_number(ohlcv_context, "today", "current_high")
+        candle_low = _context_number(ohlcv_context, "today", "current_low")
+
+    if swing_high is None or swing_low is None or swing_high <= swing_low:
+        recent_data, _ = _get_latest_valid_close_row(data)
+        recent_data = recent_data.tail(100)
+        high_column = "high" if "high" in recent_data.columns else "close"
+        low_column = "low" if "low" in recent_data.columns else "close"
+        high_values = pd.to_numeric(recent_data[high_column], errors="coerce").dropna()
+        low_values = pd.to_numeric(recent_data[low_column], errors="coerce").dropna()
+
+        if high_values.empty or low_values.empty:
+            return _empty_retracement_signal("Swing high/low are unavailable for Fibonacci retracement rules.")
+
+        swing_high = _number_or_none(high_values.max())
+        swing_low = _number_or_none(low_values.min())
+
+    if candle_high is None:
+        candle_high = _get_latest_value(latest, "high", "High")
+    if candle_low is None:
+        candle_low = _get_latest_value(latest, "low", "Low")
+
+    trend = _detect_retracement_trend(data, latest)
+
+    if swing_high is None or swing_low is None or swing_high <= swing_low:
+        return _empty_retracement_signal("Swing high must be greater than swing low for Fibonacci retracement rules.")
+
+    try:
+        retracement_signal = generate_retracement_signal(
+            entry_price,
+            swing_high,
+            swing_low,
+            trend,
+            candle_high=candle_high,
+            candle_low=candle_low,
+        )
+        if ohlcv_context is not None:
+            retracement_signal["ohlcv_context"] = ohlcv_context
+        return retracement_signal
+    except ValueError as exc:
+        return _empty_retracement_signal(str(exc))
 
 def _generate_rsi_signal(indicators: Mapping[str, object]) -> dict[str, str]:
     rsi = indicators.get("rsi")
@@ -187,6 +302,55 @@ def _calculate_fibonacci_levels(
         "levels": {key: round(value, 2) for key, value in levels.items()},
         "support": round(support, 2),
         "resistance": round(resistance, 2),
+    }
+
+
+def _calculate_fibonacci_trade_levels(
+    data: pd.DataFrame,
+    entry_price: float,
+    side: str,
+    fallback_target_pct: float,
+    fallback_stop_pct: float,
+) -> dict[str, object]:
+    fibonacci = _calculate_fibonacci_levels(data, entry_price)
+    raw_levels = fibonacci.get("levels", {})
+    levels = sorted(
+        float(level)
+        for level in raw_levels.values()
+        if isinstance(level, (int, float))
+    )
+
+    normalized_side = side.upper()
+    if normalized_side == "BUY":
+        target = next((level for level in levels if level > entry_price), None)
+        stop_loss = next(
+            (level for level in reversed(levels) if level < entry_price),
+            None,
+        )
+        if target is None:
+            target = entry_price * (1 + fallback_target_pct)
+        if stop_loss is None:
+            stop_loss = entry_price * (1 - fallback_stop_pct)
+    elif normalized_side == "SELL":
+        target = next(
+            (level for level in reversed(levels) if level < entry_price),
+            None,
+        )
+        stop_loss = next((level for level in levels if level > entry_price), None)
+        if target is None:
+            target = entry_price * (1 - fallback_target_pct)
+        if stop_loss is None:
+            stop_loss = entry_price * (1 + fallback_stop_pct)
+    else:
+        target = None
+        stop_loss = None
+
+    return {
+        "target": _round_price(target),
+        "stop_loss": _round_price(stop_loss),
+        "sl": _round_price(stop_loss),
+        "fibonacci": fibonacci,
+        "risk_model": "fibonacci",
     }
 
 
@@ -286,19 +450,29 @@ def trade_signal(df: pd.DataFrame, pcr: float | None) -> dict[str, object]:
                 volume_confirmation,
             )
 
+        levels = _calculate_fibonacci_trade_levels(
+            data,
+            latest_close,
+            "BUY",
+            fallback_target_pct=0.05,
+            fallback_stop_pct=0.03,
+        )
+
         return {
             "mood": "Bullish",
             "signal": "BUY",
             "type": "Short-term Buy",
             "entry": _round_price(latest_close),
-            "target": _round_price(latest_close * 1.05),
-            "stop_loss": _round_price(latest_close * 0.97),
-            "sl": _round_price(latest_close * 0.97),
+            "target": levels["target"],
+            "stop_loss": levels["stop_loss"],
+            "sl": levels["sl"],
             "strategy_suggestion": "Bull Call Spread",
             "volume": volume_confirmation["volume"],
             "volume_sma": volume_confirmation["volume_sma"],
             "volume_spike": True,
-            "reason": "RSI below 30 and PCR above 1 support an oversold bullish setup.",
+            "fibonacci": levels["fibonacci"],
+            "risk_model": levels["risk_model"],
+            "reason": "RSI below 30 and PCR above 1 support an oversold bullish setup. Target and stop loss use nearest Fibonacci resistance/support levels.",
         }
     if latest_rsi > 70 and pcr < 0.7:
         if not volume_confirmation["volume_spike"]:
@@ -308,19 +482,29 @@ def trade_signal(df: pd.DataFrame, pcr: float | None) -> dict[str, object]:
                 volume_confirmation,
             )
 
+        levels = _calculate_fibonacci_trade_levels(
+            data,
+            latest_close,
+            "SELL",
+            fallback_target_pct=0.05,
+            fallback_stop_pct=0.03,
+        )
+
         return {
             "mood": "Bearish",
             "signal": "SELL",
             "type": "Short-term Sell",
             "entry": _round_price(latest_close),
-            "target": _round_price(latest_close * 0.95),
-            "stop_loss": _round_price(latest_close * 1.03),
-            "sl": _round_price(latest_close * 1.03),
+            "target": levels["target"],
+            "stop_loss": levels["stop_loss"],
+            "sl": levels["sl"],
             "strategy_suggestion": "Bear Put Spread",
             "volume": volume_confirmation["volume"],
             "volume_sma": volume_confirmation["volume_sma"],
             "volume_spike": True,
-            "reason": "RSI above 70 and PCR below 0.7 support an overbought bearish setup.",
+            "fibonacci": levels["fibonacci"],
+            "risk_model": levels["risk_model"],
+            "reason": "RSI above 70 and PCR below 0.7 support an overbought bearish setup. Target and stop loss use nearest Fibonacci support/resistance levels.",
         }
 
     return _empty_trade_signal(
@@ -374,23 +558,33 @@ def positional_trade_signal(df: pd.DataFrame, pcr: float | None) -> dict[str, ob
                 volume_confirmation,
             )
 
+        levels = _calculate_fibonacci_trade_levels(
+            data,
+            latest_close,
+            "BUY",
+            fallback_target_pct=0.12,
+            fallback_stop_pct=0.06,
+        )
+
         return {
             "mood": "Bullish",
             "signal": "BUY",
             "type": "Positional Buy",
             "entry": _round_price(latest_close),
-            "target": _round_price(latest_close * 1.12),
-            "stop_loss": _round_price(latest_close * 0.94),
-            "sl": _round_price(latest_close * 0.94),
+            "target": levels["target"],
+            "stop_loss": levels["stop_loss"],
+            "sl": levels["sl"],
             "strategy_suggestion": "Bull Call Spread",
             "volume": volume_confirmation["volume"],
             "volume_sma": volume_confirmation["volume_sma"],
             "volume_spike": True,
+            "fibonacci": levels["fibonacci"],
+            "risk_model": levels["risk_model"],
             "reason": (
                 "EMA trend is bullish and PCR above 1 supports positional "
-                f"upside. RSI is {latest_rsi:.2f}."
+                f"upside. RSI is {latest_rsi:.2f}. Target and stop loss use Fibonacci levels."
                 if latest_rsi is not None and not isnan(latest_rsi)
-                else "EMA trend is bullish and PCR above 1 supports positional upside."
+                else "EMA trend is bullish and PCR above 1 supports positional upside. Target and stop loss use Fibonacci levels."
             ),
         }
     if bearish_trend and pcr < 0.7:
@@ -401,23 +595,33 @@ def positional_trade_signal(df: pd.DataFrame, pcr: float | None) -> dict[str, ob
                 volume_confirmation,
             )
 
+        levels = _calculate_fibonacci_trade_levels(
+            data,
+            latest_close,
+            "SELL",
+            fallback_target_pct=0.12,
+            fallback_stop_pct=0.06,
+        )
+
         return {
             "mood": "Bearish",
             "signal": "SELL",
             "type": "Positional Sell",
             "entry": _round_price(latest_close),
-            "target": _round_price(latest_close * 0.88),
-            "stop_loss": _round_price(latest_close * 1.06),
-            "sl": _round_price(latest_close * 1.06),
+            "target": levels["target"],
+            "stop_loss": levels["stop_loss"],
+            "sl": levels["sl"],
             "strategy_suggestion": "Bear Put Spread",
             "volume": volume_confirmation["volume"],
             "volume_sma": volume_confirmation["volume_sma"],
             "volume_spike": True,
+            "fibonacci": levels["fibonacci"],
+            "risk_model": levels["risk_model"],
             "reason": (
                 "EMA trend is bearish and PCR below 0.7 supports positional "
-                f"downside. RSI is {latest_rsi:.2f}."
+                f"downside. RSI is {latest_rsi:.2f}. Target and stop loss use Fibonacci levels."
                 if latest_rsi is not None and not isnan(latest_rsi)
-                else "EMA trend is bearish and PCR below 0.7 supports positional downside."
+                else "EMA trend is bearish and PCR below 0.7 supports positional downside. Target and stop loss use Fibonacci levels."
             ),
         }
 
@@ -464,6 +668,11 @@ def generate_signal(df: pd.DataFrame) -> dict[str, object]:
     latest_volume = volume_confirmation["volume"]
     volume_sma = volume_confirmation["volume_sma"]
     volume_spike = bool(volume_confirmation["volume_spike"])
+    retracement_signal = _build_fibonacci_retracement_signal(
+        data,
+        latest,
+        entry_price,
+    )
 
     rsi_action = "HOLD"
     if rsi is not None and not isnan(rsi):
@@ -477,42 +686,88 @@ def generate_signal(df: pd.DataFrame) -> dict[str, object]:
         macd_action = "BUY" if macd > macd_signal else "SELL"
 
     signal = "HOLD"
+    signal_source = "indicator"
     target: float | None = None
     stop_loss: float | None = None
+    fibonacci_trade_setup: dict[str, float] | None = None
 
     if rsi_action in {"BUY", "SELL"}:
         signal = rsi_action
+        signal_source = "rsi"
     elif macd_action in {"BUY", "SELL"}:
         signal = macd_action
+        signal_source = "macd"
+
+    retracement_action = str(retracement_signal.get("signal", "HOLD")).upper()
+    if retracement_action in {"BUY", "SELL"}:
+        signal = retracement_action
+        signal_source = "fibonacci_retracement"
 
     fibonacci = _calculate_fibonacci_levels(data, entry_price)
-    support = fibonacci["support"]
-    resistance = fibonacci["resistance"]
 
     if signal == "BUY":
-        signal = "BUY"
-        target = (
-            float(resistance)
-            if isinstance(resistance, (int, float)) and resistance > entry_price
-            else entry_price * 1.02
+        levels = _calculate_fibonacci_trade_levels(
+            data,
+            entry_price,
+            "BUY",
+            fallback_target_pct=0.02,
+            fallback_stop_pct=0.01,
         )
-        stop_loss = (
-            float(support)
-            if isinstance(support, (int, float)) and support < entry_price
-            else entry_price * 0.99
-        )
+        fibonacci = levels["fibonacci"]
+        target = levels["target"]
+        stop_loss = levels["stop_loss"]
     elif signal == "SELL":
-        signal = "SELL"
-        target = (
-            float(support)
-            if isinstance(support, (int, float)) and support < entry_price
-            else entry_price * 0.98
+        levels = _calculate_fibonacci_trade_levels(
+            data,
+            entry_price,
+            "SELL",
+            fallback_target_pct=0.02,
+            fallback_stop_pct=0.01,
         )
-        stop_loss = (
-            float(resistance)
-            if isinstance(resistance, (int, float)) and resistance > entry_price
-            else entry_price * 1.01
+        fibonacci = levels["fibonacci"]
+        target = levels["target"]
+        stop_loss = levels["stop_loss"]
+
+    if signal_source == "fibonacci_retracement":
+        raw_trade_setup = retracement_signal.get("trade_setup")
+        if isinstance(raw_trade_setup, dict):
+            setup_entry = raw_trade_setup.get("entry")
+            setup_stop = raw_trade_setup.get("stop")
+            setup_target = raw_trade_setup.get("target")
+            if all(
+                isinstance(value, (int, float))
+                for value in (setup_entry, setup_stop, setup_target)
+            ):
+                entry_price = float(setup_entry)
+                stop_loss = float(setup_stop)
+                target = float(setup_target)
+                fibonacci_trade_setup = {
+                    "entry": round(entry_price, 2),
+                    "stop": round(stop_loss, 2),
+                    "target": round(target, 2),
+                }
+
+        if fibonacci_trade_setup is None:
+            retracement_stop_loss = retracement_signal.get("stop_loss")
+            if isinstance(retracement_stop_loss, (int, float)):
+                stop_loss = float(retracement_stop_loss)
+
+            profit_targets = retracement_signal.get("profit_targets")
+            if isinstance(profit_targets, list) and profit_targets:
+                first_target = profit_targets[0]
+                if isinstance(first_target, dict) and isinstance(first_target.get("level"), (int, float)):
+                    target = float(first_target["level"])
+
+    signal_reason = (
+        str(retracement_signal.get("reason"))
+        if signal_source == "fibonacci_retracement"
+        else _build_signal_reason(
+            signal,
+            rsi_action,
+            macd_action,
+            volume_spike,
         )
+    )
 
     return {
         "signal": signal,
@@ -533,13 +788,16 @@ def generate_signal(df: pd.DataFrame) -> dict[str, object]:
         "volume_sma": volume_sma,
         "volume_spike": volume_spike,
         "trend_confirmed": signal != "HOLD" and volume_spike,
+        "signal_source": signal_source,
         "fibonacci": fibonacci,
-        "reason": _build_signal_reason(
-            signal,
-            rsi_action,
-            macd_action,
-            volume_spike,
-        ),
+        "fibonacci_retracement": retracement_signal,
+        "fibonacci_extensions": retracement_signal.get("extension_levels"),
+        "fibonacci_ohlcv_context": data.attrs.get(FIBONACCI_OHLCV_CONTEXT_ATTR),
+        "fibonacci_trade_setup": fibonacci_trade_setup,
+        "profit_targets": retracement_signal.get("profit_targets"),
+        "retracement_entry_zone": retracement_signal.get("entry_zone"),
+        "retracement_stop_loss_ratio": retracement_signal.get("stop_loss_ratio"),
+        "reason": signal_reason,
     }
 
 

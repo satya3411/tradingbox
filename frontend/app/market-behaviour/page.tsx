@@ -3,6 +3,7 @@
 import { FormEvent, useMemo, useState } from "react";
 
 import SymbolSearchInput from "../components/SymbolSearchInput";
+import { type CreditInfo, useCredits } from "../context/CreditsContext";
 import { readJsonResponse } from "../utils/http";
 
 type TimeframeSignal = {
@@ -22,6 +23,7 @@ type MarketBehaviourResponse = {
   period: string;
   supported_timeframes: string[];
   timeframes: Record<string, TimeframeSignal>;
+  credit_usage?: CreditInfo;
 };
 
 function formatNumber(value: number | null | undefined) {
@@ -48,6 +50,7 @@ function getBehaviourLabel(signals: TimeframeSignal[]) {
 }
 
 export default function MarketBehaviourPage() {
+  const { isUsingCredit, updateFromCreditUsage, useCredit } = useCredits();
   const [symbol, setSymbol] = useState("NIFTY");
   const [result, setResult] = useState<MarketBehaviourResponse | null>(null);
   const [error, setError] = useState("");
@@ -79,6 +82,8 @@ export default function MarketBehaviourPage() {
     setError("");
 
     try {
+      await useCredit("market_analyzer");
+
       const apiUrl = new URL("/signal/all", window.location.origin);
       apiUrl.searchParams.set("symbol", trimmedSymbol);
 
@@ -89,6 +94,7 @@ export default function MarketBehaviourPage() {
       );
 
       setResult(payload);
+      updateFromCreditUsage(payload.credit_usage);
     } catch (caughtError) {
       const message =
         caughtError instanceof Error
@@ -119,8 +125,8 @@ export default function MarketBehaviourPage() {
               onChange={setSymbol}
               placeholder="NIFTY"
             />
-            <button type="submit" disabled={isLoading}>
-              {isLoading ? "Analyzing" : "Analyze"}
+            <button type="submit" disabled={isLoading || isUsingCredit}>
+              {isLoading || isUsingCredit ? "Analyzing" : "Analyze"}
             </button>
           </div>
         </form>

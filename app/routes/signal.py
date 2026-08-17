@@ -5,10 +5,13 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.models.schema import SignalResponse
 from app.services.ai_service import AIService
+from app.services.credit_service import DEFAULT_CREDIT_USER_ID, run_with_credit_check
 from app.services.data_service import DataService
 from app.services.indicator_service import IndicatorService
 
 router = APIRouter(prefix="/signal", tags=["signal"])
+fibonacci_router = APIRouter(prefix="/signals", tags=["signal"])
+fib_trade_router = APIRouter(tags=["signal"])
 data_service = DataService()
 ai_service = AIService()
 indicator_service = IndicatorService()
@@ -58,6 +61,44 @@ def _build_timeframe_signals(symbol: str, period: str) -> dict[str, dict[str, An
         signals[interval] = basic_signal
 
     return signals
+
+
+def _extract_fibonacci_targets(signal: dict[str, Any]) -> list[dict[str, Any]]:
+    targets: list[dict[str, Any]] = []
+    trade_setup = signal.get("fibonacci_trade_setup")
+    selected_target = None
+
+    if isinstance(trade_setup, dict) and isinstance(trade_setup.get("target"), (int, float)):
+        selected_target = round(float(trade_setup["target"]), 2)
+        targets.append({"ratio": "161.8%", "level": selected_target})
+
+    raw_targets = signal.get("profit_targets")
+    if isinstance(raw_targets, list):
+        for item in raw_targets:
+            if not isinstance(item, dict):
+                continue
+
+            ratio = item.get("ratio")
+            level = item.get("level")
+            if ratio == "161.8%" or not isinstance(level, (int, float)):
+                continue
+
+            targets.append(
+                {
+                    "ratio": ratio,
+                    "level": round(float(level), 2),
+                }
+            )
+
+    return targets
+
+
+def _extract_fibonacci_target_levels(signal: dict[str, Any]) -> list[float]:
+    return [
+        round(float(target["level"]), 2)
+        for target in _extract_fibonacci_targets(signal)
+        if isinstance(target.get("level"), (int, float))
+    ]
 
 
 def _build_unavailable_option_confirmation(
@@ -491,27 +532,28 @@ def _build_feature_bundle(
     }
 
 
-@router.get("")
-@router.get("/", include_in_schema=False)
-def get_signal(
-    symbol: str = Query(..., min_length=1, examples=["NIFTY", "RELIANCE.NS"]),
-    interval: str = Query("15m", examples=["5m", "15m", "1h"]),
-    period: str = Query(DEFAULT_SIGNAL_PERIOD, examples=["5d"]),
-    option_symbol: str | None = Query(None, examples=["NIFTY"]),
-    expiry: str | None = Query(None, examples=["2026-07-30"]),
-    include_options: bool = Query(True),
+def _attach_credit_usage(
+    payload: dict[str, Any],
+    credit_usage: dict[str, object],
 ) -> dict[str, Any]:
-    try:
-        normalized_interval = _validate_timeframe(interval)
-        stock_data = data_service.get_stock_data(symbol, normalized_interval, period)
-        indicator_data = indicator_service.calculate_indicators(stock_data)
-        signal = ai_service.generate_dataframe_signal(indicator_data)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+    return {
+        **payload,
+        "credit_usage": credit_usage,
+    }
 
+
+def _run_stock_analyzer(
+    symbol: str,
+    interval: str,
+    period: str,
+    option_symbol: str | None,
+    expiry: str | None,
+    include_options: bool,
+) -> dict[str, Any]:
+    normalized_interval = _validate_timeframe(interval)
+    stock_data = data_service.get_stock_data(symbol, normalized_interval, period)
+    indicator_data = indicator_service.calculate_indicators(stock_data)
+    signal = ai_service.generate_dataframe_signal(indicator_data)
     option_confirmation = (
         _build_option_confirmation(signal, option_symbol or symbol, expiry)
         if include_options
@@ -528,6 +570,325 @@ def get_signal(
         "signal": signal,
         "option_confirmation": option_confirmation,
     }
+
+
+@fibonacci_router.get("/fibonacci")
+def get_fibonacci_signal(
+    symbol: str = Query(..., min_length=1, examples=["NIFTY", "RELIANCE.NS"]),
+    timeframe: str = Query("15m", examples=["5m", "15m", "1h"]),
+    include_extensions: bool = Query(False),
+) -> dict[str, Any]:
+    try:
+        normalized_timeframe = _validate_timeframe(timeframe)
+        stock_data = data_service.get_stock_data(
+            symbol,
+            normalized_timeframe,
+            DEFAULT_SIGNAL_PERIOD,
+        )
+        ohlcv_context = data_service.build_fibonacci_ohlcv_context(stock_data)
+        swing_points = indicator_service.find_swing_points(stock_data)
+        swing_high = float(swing_points["swing_high"])
+        swing_low = float(swing_points["swing_low"])
+        swing_trend = str(swing_points.get("trend") or "up")
+        ohlcv_context = {
+            **ohlcv_context,
+            "swing_high": round(swing_high, 2),
+            "swing_low": round(swing_low, 2),
+            "swing_points": swing_points,
+        }
+        retracement_levels = indicator_service.calculate_retracement_levels(
+            swing_high,
+            swing_low,
+            swing_trend,
+        )
+        extension_levels = indicator_service.calculate_extension_levels(
+            swing_high,
+            swing_low,
+            swing_trend,
+        )
+        swing_trade_setup = indicator_service.fibonacci_trade_setup(stock_data)
+        indicator_data = indicator_service.calculate_indicators(stock_data)
+        indicator_data.attrs.update(stock_data.attrs)
+        signal = ai_service.generate_dataframe_signal(indicator_data)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    trade_setup = signal.get("fibonacci_trade_setup")
+    entry = None
+    stop_loss = None
+    selected_target = None
+
+    if isinstance(trade_setup, dict):
+        setup_entry = trade_setup.get("entry")
+        setup_stop = trade_setup.get("stop")
+        setup_target = trade_setup.get("target")
+
+        if isinstance(setup_entry, (int, float)):
+            entry = round(float(setup_entry), 2)
+        if isinstance(setup_stop, (int, float)):
+            stop_loss = round(float(setup_stop), 2)
+        if isinstance(setup_target, (int, float)):
+            selected_target = round(float(setup_target), 2)
+
+    if entry is None:
+        setup_entry = swing_trade_setup.get("entry_level")
+        if isinstance(setup_entry, (int, float)):
+            entry = round(float(setup_entry), 2)
+    if stop_loss is None:
+        setup_stop = swing_trade_setup.get("stop_loss")
+        if isinstance(setup_stop, (int, float)):
+            stop_loss = round(float(setup_stop), 2)
+    if selected_target is None:
+        setup_target = swing_trade_setup.get("target_level")
+        if isinstance(setup_target, (int, float)):
+            selected_target = round(float(setup_target), 2)
+
+    raw_profit_targets = extension_levels.get("profit_targets", [])
+    profit_targets = [
+        {
+            "ratio": target.get("ratio"),
+            "level": round(float(target["level"]), 2),
+            "description": target.get("description"),
+        }
+        for target in raw_profit_targets
+        if isinstance(target, dict) and isinstance(target.get("level"), (int, float))
+    ]
+    extension_targets = [
+        {"ratio": target["ratio"], "level": target["level"]}
+        for target in profit_targets
+    ] if include_extensions else []
+
+    return {
+        "symbol": symbol.strip().upper(),
+        "timeframe": normalized_timeframe,
+        "entry": entry,
+        "stop": stop_loss,
+        "target": selected_target,
+        "stop_loss": stop_loss,
+        "targets": (
+            [target["level"] for target in profit_targets]
+            if include_extensions
+            else _extract_fibonacci_targets(signal)
+        ),
+        "extension_targets": extension_targets,
+        "source": "swing_high_low",
+        "swing_points": swing_points,
+        "swing_trade_setup": swing_trade_setup,
+        "ohlcv_context": ohlcv_context,
+        "retracement_levels": retracement_levels.get("levels", {}),
+        "entry_zones": retracement_levels.get("entry_zones", []),
+        "extension_levels": extension_levels.get("levels", {}),
+        "profit_targets": profit_targets,
+        "selected_target": selected_target,
+        "signal": signal.get("signal", "HOLD"),
+        "reason": signal.get("reason"),
+    }
+
+
+def _build_today_fibonacci_payload(
+    symbol: str,
+    timeframe: str,
+    include_intraday: bool,
+) -> dict[str, Any]:
+    try:
+        normalized_timeframe = _validate_timeframe(timeframe)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    response: dict[str, Any] = {
+        "symbol": symbol.strip().upper(),
+        "timeframe": normalized_timeframe,
+        "include_intraday": include_intraday,
+        "source": "swing_high_low",
+        "retracements": [],
+        "extensions": [],
+    }
+
+    if not include_intraday:
+        return response
+
+    try:
+        stock_data = data_service.get_stock_data(
+            symbol,
+            normalized_timeframe,
+            DEFAULT_SIGNAL_PERIOD,
+        )
+        ohlcv_context = data_service.build_fibonacci_ohlcv_context(stock_data)
+        swing_points = indicator_service.find_swing_points(stock_data)
+        swing_high = float(swing_points["swing_high"])
+        swing_low = float(swing_points["swing_low"])
+        swing_trend = str(swing_points.get("trend") or "up")
+        ohlcv_context = {
+            **ohlcv_context,
+            "swing_high": round(swing_high, 2),
+            "swing_low": round(swing_low, 2),
+            "swing_points": swing_points,
+        }
+        retracement_levels = indicator_service.calculate_retracement_levels(
+            swing_high,
+            swing_low,
+            swing_trend,
+        )
+        extension_levels = indicator_service.calculate_extension_levels(
+            swing_high,
+            swing_low,
+            swing_trend,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return {
+        **response,
+        "ohlcv_context": ohlcv_context,
+        "swing_points": swing_points,
+        "retracements": retracement_levels.get("entry_zones", []),
+        "extension_levels": extension_levels.get("levels", {}),
+        "extensions": extension_levels.get("profit_targets", []),
+    }
+
+
+@fibonacci_router.get("/fibonacci_today")
+def get_fibonacci_today_signal(
+    symbol: str = Query(..., min_length=1, examples=["NIFTY", "RELIANCE.NS"]),
+    timeframe: str = Query("15m", examples=["5m", "15m", "1h"]),
+    include_intraday: bool = Query(False),
+) -> dict[str, Any]:
+    return _build_today_fibonacci_payload(symbol, timeframe, include_intraday)
+
+
+@fibonacci_router.get("/fibonacci_intraday")
+def get_fibonacci_intraday_signal(
+    symbol: str = Query(..., min_length=1, examples=["NIFTY", "RELIANCE.NS"]),
+    timeframe: str = Query("15m", examples=["5m", "15m", "1h"]),
+    include_intraday: bool = Query(False),
+) -> dict[str, Any]:
+    return _build_today_fibonacci_payload(symbol, timeframe, include_intraday)
+
+
+@fibonacci_router.get("/pivot_levels")
+def get_pivot_levels(
+    symbol: str = Query(..., min_length=1, examples=["NIFTY", "RELIANCE.NS"]),
+    timeframe: str = Query("15m", examples=["5m", "15m", "1h"]),
+) -> dict[str, Any]:
+    try:
+        normalized_timeframe = _validate_timeframe(timeframe)
+        stock_data = data_service.get_stock_data(
+            symbol,
+            normalized_timeframe,
+            DEFAULT_SIGNAL_PERIOD,
+        )
+        ohlcv_context = data_service.build_fibonacci_ohlcv_context(stock_data)
+        previous_day = ohlcv_context.get("previous_day", {})
+        if not isinstance(previous_day, dict):
+            raise ValueError("Previous-day OHLC data is unavailable for pivot levels.")
+
+        previous_high = float(previous_day["high"])
+        previous_low = float(previous_day["low"])
+        previous_close = float(previous_day["close"])
+        pivot_levels = indicator_service.calculate_pivot_levels(
+            previous_high,
+            previous_low,
+            previous_close,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return {
+        "symbol": symbol.strip().upper(),
+        "timeframe": normalized_timeframe,
+        "source": "previous_day",
+        "previous_day": previous_day,
+        **pivot_levels,
+    }
+
+
+@fib_trade_router.get("/fib_trade/{symbol}")
+def get_fib_trade_setup(
+    symbol: str,
+    timeframe: str = Query("15m", examples=["5m", "15m", "1h"]),
+    period: str = Query(DEFAULT_SIGNAL_PERIOD, examples=["5d"]),
+) -> dict[str, Any]:
+    try:
+        # Validate timeframe before fetching data from yfinance.
+        normalized_timeframe = _validate_timeframe(timeframe)
+
+        # Fetch recent OHLCV candles for the requested stock/index symbol.
+        stock_data = data_service.get_stock_data(
+            symbol,
+            normalized_timeframe,
+            period,
+        )
+
+        # Build the Fibonacci swing-based trade setup from the OHLCV DataFrame.
+        trade_setup = indicator_service.fibonacci_trade_setup(stock_data)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return {
+        "symbol": symbol.strip().upper(),
+        "timeframe": normalized_timeframe,
+        "period": period,
+        **trade_setup,
+    }
+
+@router.get("")
+@router.get("/", include_in_schema=False)
+def get_signal(
+    symbol: str = Query(..., min_length=1, examples=["NIFTY", "RELIANCE.NS"]),
+    interval: str = Query("15m", examples=["5m", "15m", "1h"]),
+    period: str = Query(DEFAULT_SIGNAL_PERIOD, examples=["5d"]),
+    option_symbol: str | None = Query(None, examples=["NIFTY"]),
+    expiry: str | None = Query(None, examples=["2026-07-30"]),
+    include_options: bool = Query(True),
+    user_id: str = Query(DEFAULT_CREDIT_USER_ID, min_length=1, examples=["demo-user"]),
+    consume_credit: bool = Query(False),
+) -> dict[str, Any]:
+    try:
+        if consume_credit:
+            payload, credit_usage = run_with_credit_check(
+                user_id,
+                "stock_analyzer",
+                lambda: _run_stock_analyzer(
+                    symbol,
+                    interval,
+                    period,
+                    option_symbol,
+                    expiry,
+                    include_options,
+                ),
+            )
+            return _attach_credit_usage(payload, credit_usage)
+
+        payload = _run_stock_analyzer(
+            symbol,
+            interval,
+            period,
+            option_symbol,
+            expiry,
+            include_options,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return payload
 
 
 @router.get("/sample", response_model=SignalResponse)
@@ -689,21 +1050,31 @@ def get_ai_trade_analysis(
 def get_all_timeframe_signals(
     symbol: str = Query(..., min_length=1, examples=["NIFTY", "RELIANCE.NS"]),
     period: str = Query(DEFAULT_SIGNAL_PERIOD, examples=["5d"]),
+    user_id: str = Query(DEFAULT_CREDIT_USER_ID, min_length=1, examples=["demo-user"]),
+    consume_credit: bool = Query(False),
 ) -> dict[str, Any]:
     try:
-        timeframe_signals = _build_timeframe_signals(symbol, period)
+        payload = {
+            "symbol": symbol.strip().upper(),
+            "period": period,
+            "supported_timeframes": list(SUPPORTED_TIMEFRAMES),
+            "timeframes": _build_timeframe_signals(symbol, period),
+        }
+
+        if consume_credit:
+            payload, credit_usage = run_with_credit_check(
+                user_id,
+                "market_analyzer",
+                lambda: payload,
+            )
+            return _attach_credit_usage(payload, credit_usage)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
 
-    return {
-        "symbol": symbol.strip().upper(),
-        "period": period,
-        "supported_timeframes": list(SUPPORTED_TIMEFRAMES),
-        "timeframes": timeframe_signals,
-    }
+    return payload
 
 
 @router.get("/ai")

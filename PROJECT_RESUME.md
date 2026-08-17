@@ -1,6 +1,6 @@
 # TradingBox Project Resume
 
-Last updated: 2026-07-11
+Last updated: 2026-07-12
 
 ## Purpose
 
@@ -14,8 +14,8 @@ TradingBox is a stock signal analyzer with:
 
 ### Web API
 
-- Local URL: `http://127.0.0.1:8000`
-- Swagger docs: `http://127.0.0.1:8000/docs`
+- Local URL: `http://127.0.0.1:8090`
+- Swagger docs: `http://127.0.0.1:8090/docs`
 - Azure app name: `tradingbox-api-satya`
 - Azure URL: `https://tradingbox-api-satya.azurewebsites.net`
 - Main file: `app/main.py`
@@ -44,6 +44,7 @@ Generated folders and logs such as `.next/`, `node_modules/`, `deploy-api/`, `de
 ```text
 TradingBox/
   app/                         FastAPI backend source
+    database.py                SQLite connection helper and UserCredits table creation
     main.py                    Creates the FastAPI app, registers routers, exposes /health
     models/
       schema.py                Pydantic response/request models
@@ -56,6 +57,7 @@ TradingBox/
       data_service.py          yfinance OHLCV/news, NSE option-chain, Finnhub news
       indicator_service.py     EMA, RSI, MACD, crossover, configurable indicators
       ai_service.py            Rule-based signals, trade setups, Gemini/OpenAI analysis
+      credit_service.py        User credit usage tracking and daily midnight reset
       symbol_service.py        Static Indian-market symbol search list
 
   frontend/                    Next.js frontend source
@@ -67,9 +69,12 @@ TradingBox/
       news/page.tsx            yfinance stock news page
       market-news/page.tsx     Finnhub market news page
       components/
+        CreditsDashboard.tsx   Header credit usage widget and purchase button
         SignalAnalyzer.tsx     Main stock analysis UI and API calls
         CandlestickChart.tsx   TradingView lightweight chart, overlays, markers
         SymbolSearchInput.tsx  Reusable autocomplete input
+      context/
+        CreditsContext.tsx     Fetches/stores daily credit usage and purchase state
       utils/
         http.ts                Safe JSON response parser for API/proxy errors
     next.config.mjs            Next standalone config and backend rewrites
@@ -109,6 +114,16 @@ TradingBox/
 - Do not hardcode Azure API URLs inside React components. Use relative frontend paths and let `next.config.mjs` rewrites handle the backend target.
 - In production frontend builds, `API_BASE_URL` must be set so rewrites point to `https://tradingbox-api-satya.azurewebsites.net` instead of local development.
 - Backend market-data DataFrames use lowercase OHLCV columns: `open`, `high`, `low`, `close`, `volume`.
+- User credits are stored in the SQLite `UserCredits` table with `user_id`, `credits_used`, and `last_reset`.
+- Credits reset at midnight in `CREDITS_RESET_TIMEZONE`, default `Asia/Kolkata`; set `CREDITS_DB_PATH` to control the SQLite file location.
+- Credit reset compares the `last_reset` date with today's date. If it is not today, `credits_used` is reset to `0`.
+- Reset runs through a startup/scheduled background task and a request middleware fallback for the first request after midnight.
+- The first 10 credits per user per day are free. After that, `charge_user(user_id, amount)` is called as a payment gateway placeholder at ₹1 per extra credit.
+- User login/default session fetches credits with `GET /credits`.
+- When a user clicks Analyze, the frontend first calls `POST /use-credit`.
+- `/use-credit` returns `status: "Credit used (free)"` for free daily usage or `status: "Credit used (₹1 charged)"` after the free limit.
+- After credit use succeeds, the frontend calls the analyzer endpoint and updates the credit dashboard.
+- Backend analyzer endpoints still support `consume_credit=true` for direct API usage, but the frontend uses the explicit `/use-credit` flow to avoid double-charging.
 - yfinance remains only for OHLCV and yfinance stock news. Option-chain/OI data should use NSE APIs or another option-chain provider.
 - Finnhub market news is separate from yfinance stock news. Do not merge those two flows.
 - Treat `api-logs*/`, `.next/`, `node_modules/`, `deployment/deploy-*`, and zip files as generated artifacts.
@@ -126,11 +141,14 @@ TradingBox/
 | `GET /market/news?symbol=NIFTY` | Fetches latest Yahoo Finance news articles from `ticker.news` |
 | `GET /market_news?category=general&ticker=NIFTY` | Fetches latest market headlines from Finnhub, India-prioritized and optionally filtered by ticker |
 | `GET /market/options?symbol=NIFTY` | Fetches NSE option chain plus OI metrics |
-| `GET /signal?symbol=NIFTY` | Returns main trading signal with entry, target, stop loss, RSI, MACD, and option-chain confirmation |
+| `GET /credits?user_id=demo-user` | Returns daily credits used, remaining free credits, paid credits, and amount due |
+| `POST /use-credit` | Records credits for Market Analyzer or Stock Analyzer; returns `"Credit used (free)"` or `"Credit used (₹1 charged)"` |
+| `POST /purchase-credits` | Calls placeholder payment API to purchase a credit pack |
+| `GET /signal?symbol=NIFTY` | Runs Stock Analyzer and returns main trading signal |
 | `GET /signal/basic?symbol=NIFTY` | Returns older RSI-based basic signal |
 | `GET /signal/trade?symbol=NIFTY&option_symbol=NIFTY` | Returns short-term and long-term trade setups with entry, target, stop loss, and strategy suggestion |
 | `GET /signal/ai-trade?symbol=NIFTY&option_symbol=NIFTY` | Sends RSI, MACD, PCR, max pain, Fibonacci, and trade setups to Gemini for natural-language trade analysis |
-| `GET /signal/all?symbol=NIFTY` | Returns signals for `5m`, `15m`, and `1h` |
+| `GET /signal/all?symbol=NIFTY` | Runs Market Analyzer and returns signals for `5m`, `15m`, and `1h` |
 | `GET /signal/ai?symbol=NIFTY` | Returns basic signal plus AI analysis |
 
 ## Backend Working Flow
@@ -491,6 +509,7 @@ File: `frontend/app/page.tsx`
 
 - User enters a stock symbol.
 - User clicks `Analyze`.
+- `CreditsContext` loads `/credits`, calls `/use-credit` before analyzer execution, and updates the header credit widget from the credit response.
 - Frontend calls:
   - `/signal?symbol={symbol}` for main signal result.
   - `/signal/ai-trade?symbol={symbol}&option_symbol=NIFTY` for Gemini trade analysis.
@@ -614,7 +633,7 @@ File: `frontend/next.config.mjs`
   - `/signal/:path*`
   - `/market/:path*`
 - Uses `API_BASE_URL` when deployed.
-- Defaults locally to `http://127.0.0.1:8000` during development.
+- Defaults locally to `http://127.0.0.1:8090` during development.
 - Production builds require `API_BASE_URL`; otherwise the build fails instead of silently deploying a localhost proxy.
 
 ## Local Run Commands
@@ -630,10 +649,22 @@ $env:GEMINI_API_KEY = "your_new_gemini_key"
 .\start.ps1
 ```
 
+`start.ps1` now forces the working directory and `PYTHONPATH` to `E:\Development\TradingBox`, sets local credit defaults, and refuses to start if the selected port is already in use. Local TradingBox now defaults to port `8090` so it does not collide with other local APIs.
+
+```powershell
+.\start.ps1 -StopExisting
+```
+
+If port `8090` is occupied, run the API on another port:
+
+```powershell
+.\start.ps1 -Port 8091
+```
+
 Backend will run at:
 
 ```text
-http://127.0.0.1:8000
+http://127.0.0.1:8090
 ```
 
 ### Frontend
@@ -641,8 +672,13 @@ http://127.0.0.1:8000
 ```powershell
 cd E:\Development\TradingBox
 $env:NODE_OPTIONS = "--use-system-ca"
-npm --prefix frontend install
-npm --prefix frontend run dev
+.\start_frontend_local.ps1
+```
+
+If the API is running on another local port, pass it to the frontend:
+
+```powershell
+.\start_frontend_local.ps1 -ApiBaseUrl "http://127.0.0.1:8091"
 ```
 
 Frontend will run at:
@@ -664,6 +700,22 @@ E:\Development\TradingBox\deployment
 ```powershell
 cd E:\Development\TradingBox\deployment
 .\tradingbox_api.ps1
+```
+
+Before deploying, set secrets in the same PowerShell session. The deploy script reads these and writes them to Azure App Service app settings:
+
+```powershell
+$env:GEMINI_API_KEY = "your_new_gemini_key"
+$env:FINNHUB_API_KEY = "your_finnhub_key"
+$env:AI_PROVIDER = "gemini"
+$env:GEMINI_MODEL = "gemini-2.5-flash"
+.\tradingbox_api.ps1
+```
+
+To rebuild and inspect the API zip without deploying:
+
+```powershell
+.\tradingbox_api.ps1 -BuildOnly
 ```
 
 This packages:
@@ -689,6 +741,16 @@ ENABLE_ORYX_BUILD=true
 WEBSITES_PORT=8000
 PORT=8000
 PYTHONPATH=/home/site/wwwroot
+AI_PROVIDER
+GEMINI_MODEL
+GEMINI_API_KEY when present in PowerShell
+OPENAI_API_KEY when present in PowerShell
+FINNHUB_API_KEY when present in PowerShell
+CREDITS_DB_PATH=/home/data/tradingbox.db
+CREDITS_RESET_TIMEZONE=Asia/Kolkata
+FREE_DAILY_CREDITS=10
+CREDIT_PRICE_INR=1
+DEFAULT_CREDIT_USER_ID=demo-user
 ```
 
 It deploys to:
@@ -749,9 +811,9 @@ typescript
 ## Resume Checklist
 
 1. Start backend with `.\start.ps1`.
-2. Visit `http://127.0.0.1:8000/health`.
-3. Test `http://127.0.0.1:8000/market/data?symbol=NIFTY&interval=15m&period=5d`.
-4. Test `http://127.0.0.1:8000/signal?symbol=NIFTY`.
+2. Visit `http://127.0.0.1:8090/health`.
+3. Test `http://127.0.0.1:8090/market/data?symbol=NIFTY&interval=15m&period=5d`.
+4. Test `http://127.0.0.1:8090/signal?symbol=NIFTY`.
 5. Start frontend with `npm --prefix frontend run dev`.
 6. Open `http://localhost:3000`.
 7. Enter `NIFTY` and click `Analyze`.

@@ -1,7 +1,8 @@
 param(
   [string]$ResourceGroup = "tradingbox-rg",
   [string]$ApiApp = "tradingbox-api-satya",
-  [string]$PythonVersion = "3.12"
+  [string]$PythonVersion = "3.12",
+  [switch]$BuildOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,7 +52,13 @@ function Wait-ApiDeployment {
 
 Remove-Item -Recurse -Force .\deploy-api -ErrorAction SilentlyContinue
 New-Item -ItemType Directory .\deploy-api | Out-Null
-Copy-Item -Path "$ProjectRoot\app", "$ProjectRoot\requirements.txt", "$DeploymentRoot\startup.sh" -Destination .\deploy-api -Recurse
+
+$StartupSource = Join-Path $ProjectRoot "startup.sh"
+if (-not (Test-Path -LiteralPath $StartupSource)) {
+  $StartupSource = Join-Path $DeploymentRoot "startup.sh"
+}
+
+Copy-Item -Path @("$ProjectRoot\app", "$ProjectRoot\requirements.txt", $StartupSource) -Destination .\deploy-api -Recurse
 Get-ChildItem -Path .\deploy-api -Recurse -Directory -Filter __pycache__ |
   Remove-Item -Recurse -Force
 
@@ -62,25 +69,88 @@ $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
 Remove-Item -Force .\api.zip -ErrorAction SilentlyContinue
 tar.exe -a -cf .\api.zip -C .\deploy-api app requirements.txt startup.sh
-tar.exe -tf .\api.zip | Select-Object -First 20
+$zipEntries = tar.exe -tf .\api.zip
+$zipEntries | Select-Object -First 30
+
+$requiredEntries = @(
+  "app/main.py",
+  "app/database.py",
+  "app/routes/credits.py",
+  "app/routes/signal.py",
+  "app/services/credit_service.py",
+  "requirements.txt",
+  "startup.sh"
+)
+
+foreach ($requiredEntry in $requiredEntries) {
+  if ($zipEntries -notcontains $requiredEntry) {
+    Write-Error "API package is missing required file: $requiredEntry"
+    exit 1
+  }
+}
+
+Write-Host "API package validated: .\api.zip"
+
+if ($BuildOnly) {
+  Write-Host "BuildOnly enabled. Skipping Azure deployment."
+  return
+}
+
+$aiProvider = if ($env:AI_PROVIDER) { $env:AI_PROVIDER } else { "gemini" }
+$geminiModel = if ($env:GEMINI_MODEL) { $env:GEMINI_MODEL } else { "gemini-2.5-flash" }
+$creditsDbPath = if ($env:CREDITS_DB_PATH) { $env:CREDITS_DB_PATH } else { "/home/data/tradingbox.db" }
+$creditsResetTimezone = if ($env:CREDITS_RESET_TIMEZONE) { $env:CREDITS_RESET_TIMEZONE } else { "Asia/Kolkata" }
+$freeDailyCredits = if ($env:FREE_DAILY_CREDITS) { $env:FREE_DAILY_CREDITS } else { "10" }
+$creditPriceInr = if ($env:CREDIT_PRICE_INR) { $env:CREDIT_PRICE_INR } else { "1" }
+$defaultCreditUserId = if ($env:DEFAULT_CREDIT_USER_ID) { $env:DEFAULT_CREDIT_USER_ID } else { "demo-user" }
+
+$appSettings = @(
+  "SCM_DO_BUILD_DURING_DEPLOYMENT=true",
+  "ENABLE_ORYX_BUILD=true",
+  "WEBSITES_PORT=8000",
+  "PORT=8000",
+  "PYTHONPATH=/home/site/wwwroot",
+  "AI_PROVIDER=$aiProvider",
+  "GEMINI_MODEL=$geminiModel",
+  "CREDITS_DB_PATH=$creditsDbPath",
+  "CREDITS_RESET_TIMEZONE=$creditsResetTimezone",
+  "FREE_DAILY_CREDITS=$freeDailyCredits",
+  "CREDIT_PRICE_INR=$creditPriceInr",
+  "DEFAULT_CREDIT_USER_ID=$defaultCreditUserId"
+)
+
+if ($env:GEMINI_API_KEY) {
+  $appSettings += "GEMINI_API_KEY=$($env:GEMINI_API_KEY)"
+}
+else {
+  Write-Warning "GEMINI_API_KEY is not set in this PowerShell session. Set it before deploy if Gemini AI should work."
+}
+
+if ($env:OPENAI_API_KEY) {
+  $appSettings += "OPENAI_API_KEY=$($env:OPENAI_API_KEY)"
+}
+
+if ($env:FINNHUB_API_KEY) {
+  $appSettings += "FINNHUB_API_KEY=$($env:FINNHUB_API_KEY)"
+}
+else {
+  Write-Warning "FINNHUB_API_KEY is not set in this PowerShell session. Set it before deploy if Finnhub market news should work."
+}
 
 az webapp config set --resource-group $ResourceGroup --name $ApiApp `
   --linux-fx-version "PYTHON|$PythonVersion"
 
-az webapp config appsettings set --resource-group $ResourceGroup --name $ApiApp --settings `
-  SCM_DO_BUILD_DURING_DEPLOYMENT=true `
-  ENABLE_ORYX_BUILD=true `
-  WEBSITES_PORT=8000 `
-  PORT=8000 `
-  PYTHONPATH=/home/site/wwwroot
+az webapp config appsettings set --resource-group $ResourceGroup --name $ApiApp --settings $appSettings
+
+$StartupCommand = "python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
 az webapp config set --resource-group $ResourceGroup --name $ApiApp `
-  --startup-file "bash /home/site/wwwroot/startup.sh"
+  --startup-file $StartupCommand
 
 $deploySucceeded = $false
 for ($attempt = 1; $attempt -le 3; $attempt++) {
   Write-Host "Deploying API zip, attempt $attempt of 3..."
-  az webapp deploy --resource-group $ResourceGroup --name $ApiApp --src-path .\api.zip --type zip --clean true --restart false
+  az webapp deploy --resource-group $ResourceGroup --name $ApiApp --src-path (Resolve-Path .\api.zip) --type zip --clean true --restart false
 
   if ($LASTEXITCODE -eq 0) {
     $deploySucceeded = $true

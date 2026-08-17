@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 from threading import RLock
 from time import monotonic, sleep
@@ -10,6 +10,8 @@ import yfinance as yf
 
 from app.models.schema import MarketSnapshot
 from app.services.symbol_service import SYMBOLS
+
+FIBONACCI_OHLCV_CONTEXT_ATTR = "fibonacci_ohlcv_context"
 
 YFINANCE_SYMBOL_ALIASES = {
     "NIFTY": "^NSEI",
@@ -29,6 +31,17 @@ NSE_OPTION_CHAIN_V3_TYPES = {
 NSE_OPTION_CHAIN_URLS = {
     "index": f"{NSE_BASE_URL}/api/option-chain-indices",
     "equity": f"{NSE_BASE_URL}/api/option-chain-equities",
+}
+NSE_QUOTE_EQUITY_URL = f"{NSE_BASE_URL}/api/quote-equity"
+NSE_INDEX_MARKETFEED_URL = f"{NSE_BASE_URL}/api/equity-stockIndices"
+NSE_ALL_INDICES_URL = f"{NSE_BASE_URL}/api/allIndices"
+NSE_HISTORICAL_EQUITY_URL = f"{NSE_BASE_URL}/api/historical/cm/equity"
+NSE_HISTORICAL_INDEX_URL = f"{NSE_BASE_URL}/api/historical/indicesHistory"
+NSE_INDEX_FEED_NAMES = {
+    "NIFTY": "NIFTY 50",
+    "BANKNIFTY": "NIFTY BANK",
+    "FINNIFTY": "NIFTY FIN SERVICE",
+    "MIDCPNIFTY": "NIFTY MID SELECT",
 }
 NSE_MAX_RETRIES = 3
 NSE_REQUEST_TIMEOUT_SECONDS = 20
@@ -242,7 +255,7 @@ def _request_nse_json(
                 response = session.get(
                     endpoint,
                     params=params,
-                    headers=_build_nse_request_headers(nse_symbol),
+                    headers=_build_nse_marketfeed_headers(nse_symbol, instrument_type, endpoint),
                     timeout=NSE_REQUEST_TIMEOUT_SECONDS,
                 )
 
@@ -322,6 +335,493 @@ def _fetch_nse_option_chain_json(
         instrument_type,
         payload_validator=_has_nse_option_chain_payload,
     )
+
+
+def _build_nse_marketfeed_headers(
+    nse_symbol: str,
+    instrument_type: str,
+    endpoint: str,
+) -> dict[str, str]:
+    headers = _build_nse_request_headers(nse_symbol)
+
+    if endpoint == NSE_QUOTE_EQUITY_URL:
+        headers["Referer"] = f"{NSE_BASE_URL}/get-quotes/equity?symbol={nse_symbol}"
+    elif endpoint in {NSE_INDEX_MARKETFEED_URL, NSE_ALL_INDICES_URL}:
+        headers["Referer"] = f"{NSE_BASE_URL}/market-data/live-equity-market"
+    elif endpoint in {NSE_HISTORICAL_EQUITY_URL, NSE_HISTORICAL_INDEX_URL}:
+        headers["Referer"] = f"{NSE_BASE_URL}/reports/historical-data"
+
+    return headers
+
+
+def _request_nse_marketfeed_json(
+    endpoint: str,
+    params: dict[str, str],
+    nse_symbol: str,
+    instrument_type: str,
+    payload_validator: Callable[[dict[str, Any]], bool] | None = None,
+) -> dict[str, Any]:
+    last_error: Exception | None = None
+    last_payload: dict[str, Any] | None = None
+
+    with _NSE_SESSION_LOCK:
+        for attempt in range(NSE_MAX_RETRIES):
+            session = _get_nse_session(
+                nse_symbol,
+                instrument_type,
+                force_new=attempt > 0,
+            )
+
+            try:
+                response = session.get(
+                    endpoint,
+                    params=params,
+                    headers=_build_nse_marketfeed_headers(nse_symbol, instrument_type, endpoint),
+                    timeout=NSE_REQUEST_TIMEOUT_SECONDS,
+                )
+
+                if response.status_code in NSE_RETRYABLE_STATUS_CODES:
+                    last_error = ValueError(
+                        f"NSE marketfeed request was rejected with HTTP {response.status_code}."
+                    )
+                    sleep(0.4 * (attempt + 1))
+                    continue
+
+                response.raise_for_status()
+                payload = _parse_nse_json_response(response)
+
+                if payload_validator is None or payload_validator(payload):
+                    return _attach_nse_metadata(payload, endpoint, params)
+
+                last_payload = _attach_nse_metadata(payload, endpoint, params)
+                last_error = ValueError(
+                    f"NSE marketfeed JSON was empty for {nse_symbol}."
+                )
+                sleep(0.4 * (attempt + 1))
+            except (requests.RequestException, ValueError) as exc:
+                last_error = exc
+                sleep(0.4 * (attempt + 1))
+
+    if last_payload is not None:
+        return last_payload
+
+    if last_error is not None:
+        raise last_error
+
+    raise ValueError(f"Unable to fetch NSE marketfeed for '{nse_symbol}'.")
+
+
+def _has_quote_payload(payload: dict[str, Any]) -> bool:
+    return isinstance(payload.get("priceInfo"), dict) or bool(payload.get("data"))
+
+
+def _nse_number(value: Any) -> float | None:
+    if value is None:
+        return None
+
+    if isinstance(value, str):
+        value = value.replace(",", "").strip()
+        if not value or value in {"-", "--"}:
+            return None
+
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _pick_nse_number(container: dict[str, Any], keys: tuple[str, ...]) -> float | None:
+    for key in keys:
+        value = _nse_number(container.get(key))
+        if value is not None:
+            return value
+
+    return None
+
+
+def _parse_nse_history_date(value: Any) -> datetime | None:
+    if value is None:
+        return None
+
+    text = str(value).strip()
+    for date_format in ("%d-%b-%Y", "%d-%m-%Y", "%Y-%m-%d", "%d %b %Y"):
+        try:
+            return datetime.strptime(text, date_format)
+        except ValueError:
+            continue
+
+    try:
+        return pd.to_datetime(text).to_pydatetime()
+    except (TypeError, ValueError):
+        return None
+
+
+def _nse_history_date_params() -> dict[str, str]:
+    today = datetime.now()
+    start_date = today - timedelta(days=21)
+
+    return {
+        "from": start_date.strftime("%d-%m-%Y"),
+        "to": today.strftime("%d-%m-%Y"),
+    }
+
+
+def _normalize_nse_history_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    normalized_rows: list[dict[str, Any]] = []
+
+    for row in rows:
+        high = _pick_nse_number(
+            row,
+            (
+                "CH_TRADE_HIGH_PRICE",
+                "EOD_HIGH_INDEX_VAL",
+                "HIGH_INDEX_VAL",
+                "high",
+                "High",
+            ),
+        )
+        low = _pick_nse_number(
+            row,
+            (
+                "CH_TRADE_LOW_PRICE",
+                "EOD_LOW_INDEX_VAL",
+                "LOW_INDEX_VAL",
+                "low",
+                "Low",
+            ),
+        )
+        close = _pick_nse_number(
+            row,
+            (
+                "CH_CLOSING_PRICE",
+                "EOD_CLOSE_INDEX_VAL",
+                "CLOSE_INDEX_VAL",
+                "close",
+                "Close",
+            ),
+        )
+        trade_date = _parse_nse_history_date(
+            _first_present(
+                row.get("mTIMESTAMP"),
+                row.get("TIMESTAMP"),
+                row.get("EOD_TIMESTAMP"),
+                row.get("CH_TIMESTAMP"),
+                row.get("Date"),
+            )
+        )
+
+        if high is None or low is None or close is None:
+            continue
+
+        normalized_rows.append(
+            {
+                "date": trade_date.date().isoformat() if trade_date else None,
+                "_sort_date": trade_date or datetime.min,
+                "high": round(high, 2),
+                "low": round(low, 2),
+                "close": round(close, 2),
+            }
+        )
+
+    return sorted(normalized_rows, key=lambda item: item["_sort_date"])
+
+
+def _latest_nse_history_row(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    normalized_rows = _normalize_nse_history_rows(rows)
+    if not normalized_rows:
+        return None
+
+    latest = dict(normalized_rows[-1])
+    latest.pop("_sort_date", None)
+    return latest
+
+
+def _fetch_nse_equity_history_snapshot(
+    nse_symbol: str,
+    instrument_type: str,
+) -> dict[str, Any] | None:
+    params = {
+        "symbol": nse_symbol,
+        "series": '["EQ"]',
+        **_nse_history_date_params(),
+    }
+    payload = _request_nse_marketfeed_json(
+        NSE_HISTORICAL_EQUITY_URL,
+        params,
+        nse_symbol,
+        instrument_type,
+    )
+    rows = payload.get("data")
+
+    return _latest_nse_history_row(rows if isinstance(rows, list) else [])
+
+
+def _fetch_nse_index_history_snapshot(
+    nse_symbol: str,
+    instrument_type: str,
+) -> dict[str, Any] | None:
+    index_name = NSE_INDEX_FEED_NAMES.get(nse_symbol)
+    if index_name is None:
+        return None
+
+    params = {"indexType": index_name, **_nse_history_date_params()}
+    payload = _request_nse_marketfeed_json(
+        NSE_HISTORICAL_INDEX_URL,
+        params,
+        nse_symbol,
+        instrument_type,
+    )
+    data = payload.get("data")
+    rows: list[dict[str, Any]] = []
+
+    if isinstance(data, list):
+        rows = [item for item in data if isinstance(item, dict)]
+    elif isinstance(data, dict):
+        for key in ("indexCloseOnlineRecords", "records", "data"):
+            candidate_rows = data.get(key)
+            if isinstance(candidate_rows, list):
+                rows = [item for item in candidate_rows if isinstance(item, dict)]
+                break
+
+    return _latest_nse_history_row(rows)
+
+
+def _extract_nse_equity_current_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
+    price_info = payload.get("priceInfo") if isinstance(payload.get("priceInfo"), dict) else {}
+    intraday = (
+        price_info.get("intraDayHighLow")
+        if isinstance(price_info.get("intraDayHighLow"), dict)
+        else {}
+    )
+
+    return {
+        "open": _pick_nse_number(price_info, ("open", "openPrice", "dayOpen")),
+        "wap": _pick_nse_number(price_info, ("vwap", "VWAP", "averagePrice")),
+        "latest_price": _first_present(
+            _pick_nse_number(price_info, ("lastPrice", "last", "close")),
+            _pick_nse_number(intraday, ("value",)),
+        ),
+        "today_high": _first_present(
+            _pick_nse_number(intraday, ("max",)),
+            _pick_nse_number(price_info, ("dayHigh", "high")),
+        ),
+        "today_low": _first_present(
+            _pick_nse_number(intraday, ("min",)),
+            _pick_nse_number(price_info, ("dayLow", "low")),
+        ),
+        "previous_close": _pick_nse_number(
+            price_info,
+            ("previousClose", "prevClose", "basePrice"),
+        ),
+    }
+
+
+def _extract_nse_index_current_snapshot(
+    payload: dict[str, Any],
+    nse_symbol: str,
+    index_name: str | None = None,
+) -> dict[str, Any]:
+    metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+    data = payload.get("data")
+    first_index_row: dict[str, Any] = {}
+
+    target_index_name = (index_name or NSE_INDEX_FEED_NAMES.get(nse_symbol) or nse_symbol).upper()
+    fallback_row: dict[str, Any] = {}
+
+    if isinstance(data, list):
+        for row in data:
+            if not isinstance(row, dict):
+                continue
+
+            row_index = str(_first_present(row.get("index"), row.get("indexName"), "")).upper()
+            if row_index == target_index_name:
+                first_index_row = row
+                break
+            if not fallback_row and nse_symbol in row_index:
+                fallback_row = row
+
+    if not first_index_row:
+        first_index_row = fallback_row
+
+    source = metadata or first_index_row
+
+    return {
+        "open": _pick_nse_number(source, ("open", "openPrice", "Open")),
+        "wap": None,
+        "latest_price": _pick_nse_number(
+            source,
+            ("last", "lastPrice", "Last", "close", "Close"),
+        ),
+        "today_high": _pick_nse_number(
+            source,
+            ("high", "dayHigh", "High", "intraDayHigh"),
+        ),
+        "today_low": _pick_nse_number(
+            source,
+            ("low", "dayLow", "Low", "intraDayLow"),
+        ),
+        "previous_close": _pick_nse_number(
+            source,
+            ("previousClose", "prevClose", "Previous Close"),
+        ),
+    }
+
+
+def _fetch_current_ohlcv_fallback(symbol: str) -> dict[str, Any] | None:
+    try:
+        stock_data = get_stock_data(symbol, "1d", "10d")
+    except ValueError:
+        return None
+
+    if stock_data.empty:
+        return None
+
+    latest = stock_data.sort_index().iloc[-1]
+    open_price = _nse_number(latest.get("open"))
+    close_price = _nse_number(latest.get("close"))
+    high_price = _nse_number(latest.get("high"))
+    low_price = _nse_number(latest.get("low"))
+
+    return {
+        "open": open_price,
+        "wap": None,
+        "latest_price": close_price,
+        "today_high": high_price,
+        "today_low": low_price,
+        "previous_close": None,
+        "source": "yfinance_fallback",
+    }
+
+
+def _fetch_previous_day_ohlcv_fallback(symbol: str) -> dict[str, Any] | None:
+    try:
+        stock_data = get_stock_data(symbol, "1d", "10d")
+        context = build_fibonacci_ohlcv_context(stock_data)
+    except ValueError:
+        return None
+
+    previous_day = context.get("previous_day")
+    if not isinstance(previous_day, dict):
+        return None
+
+    return {
+        "date": previous_day.get("date"),
+        "high": previous_day.get("high"),
+        "low": previous_day.get("low"),
+        "close": previous_day.get("close"),
+        "source": "yfinance_fallback",
+    }
+
+
+def get_nse_marketfeed_snapshot(symbol: str) -> dict[str, Any]:
+    """Fetch current NSE marketfeed data plus previous-day HLC."""
+    normalized_symbol, nse_symbol, instrument_type = _get_nse_symbol(symbol)
+
+    if instrument_type == "index":
+        index_name = NSE_INDEX_FEED_NAMES.get(nse_symbol)
+        if index_name is None:
+            raise ValueError(f"NSE index marketfeed is not configured for '{normalized_symbol}'.")
+        current_source = "NSE"
+        current_error = None
+        try:
+            try:
+                current_payload = _request_nse_marketfeed_json(
+                    NSE_INDEX_MARKETFEED_URL,
+                    {"index": index_name},
+                    nse_symbol,
+                    instrument_type,
+                    payload_validator=_has_quote_payload,
+                )
+            except (requests.RequestException, ValueError):
+                current_payload = _request_nse_marketfeed_json(
+                    NSE_ALL_INDICES_URL,
+                    {},
+                    nse_symbol,
+                    instrument_type,
+                    payload_validator=_has_quote_payload,
+                )
+            current = _extract_nse_index_current_snapshot(current_payload, nse_symbol, index_name)
+        except (requests.RequestException, ValueError) as exc:
+            current_error = str(exc)
+            current = _fetch_current_ohlcv_fallback(normalized_symbol)
+            current_payload = {"_nse_meta": {}}
+            current_source = "yfinance_fallback"
+            if not current:
+                raise
+        history_error = None
+        try:
+            previous_day = _fetch_nse_index_history_snapshot(nse_symbol, instrument_type)
+        except (requests.RequestException, ValueError) as exc:
+            previous_day = None
+            history_error = str(exc)
+    else:
+        current_source = "NSE"
+        current_error = None
+        try:
+            current_payload = _request_nse_marketfeed_json(
+                NSE_QUOTE_EQUITY_URL,
+                {"symbol": nse_symbol},
+                nse_symbol,
+                instrument_type,
+                payload_validator=_has_quote_payload,
+            )
+            current = _extract_nse_equity_current_snapshot(current_payload)
+        except (requests.RequestException, ValueError) as exc:
+            current_error = str(exc)
+            current = _fetch_current_ohlcv_fallback(normalized_symbol)
+            current_payload = {"_nse_meta": {}}
+            current_source = "yfinance_fallback"
+            if not current:
+                raise
+        history_error = None
+        try:
+            previous_day = _fetch_nse_equity_history_snapshot(nse_symbol, instrument_type)
+        except (requests.RequestException, ValueError) as exc:
+            previous_day = None
+            history_error = str(exc)
+
+    if not previous_day:
+        previous_day = _fetch_previous_day_ohlcv_fallback(normalized_symbol)
+        if previous_day and history_error:
+            previous_day["fallback_reason"] = history_error[:180]
+
+    if not previous_day:
+        raise ValueError(f"Marketfeed did not return previous-day HLC for '{normalized_symbol}'.")
+
+    today_open = current.get("open")
+    today_wap = current.get("wap")
+    today_open_or_wap = today_wap if today_wap is not None else today_open
+    if today_open_or_wap is None:
+        raise ValueError(f"NSE marketfeed did not return today's open/WAP for '{normalized_symbol}'.")
+
+    nse_metadata = current_payload.get("_nse_meta", {})
+
+    return {
+        "symbol": normalized_symbol,
+        "nse_symbol": nse_symbol,
+        "instrument_type": instrument_type,
+        "data_source": "NSE" if current_source == "NSE" else "yfinance_fallback",
+        "current_source": current_source,
+        "current_fallback_reason": current_error[:180] if current_error else None,
+        "api_endpoint": nse_metadata.get("api_endpoint"),
+        "api_params": nse_metadata.get("request_params"),
+        "previous_day": previous_day,
+        "today": {
+            "open": round(today_open, 2) if today_open is not None else None,
+            "wap": round(today_wap, 2) if today_wap is not None else None,
+            "open_or_wap": round(today_open_or_wap, 2),
+            "source": current_source,
+            "latest_price": round(current["latest_price"], 2)
+            if current.get("latest_price") is not None
+            else None,
+            "high": round(current["today_high"], 2)
+            if current.get("today_high") is not None
+            else None,
+            "low": round(current["today_low"], 2)
+            if current.get("today_low") is not None
+            else None,
+        },
+    }
 
 
 def _get_nse_section(payload: dict[str, Any], section_name: str) -> dict[str, Any]:
@@ -566,8 +1066,114 @@ def get_stock_data(symbol: str, interval: str, period: str) -> pd.DataFrame:
             f"No usable OHLCV candles found for symbol '{normalized_symbol}'. "
             "Yahoo Finance returned rows without valid open/high/low/close prices."
         )
-
     return stock_data
+
+def _snapshot_number(value: object, *, integer: bool = False) -> float | int | None:
+    if value is None or pd.isna(value):
+        return None
+
+    number = float(value)
+    if integer:
+        return int(number)
+
+    return round(number, 2)
+
+
+def _snapshot_timestamp(value: object) -> str | None:
+    if value is None or pd.isna(value):
+        return None
+
+    return pd.Timestamp(value).isoformat()
+
+
+def build_fibonacci_ohlcv_context(dataframe: pd.DataFrame) -> dict[str, Any]:
+    """Build previous-day and current-candle OHLCV values for Fibonacci rules."""
+    required_columns = {"open", "high", "low", "close", "volume"}
+    missing_columns = sorted(required_columns.difference(dataframe.columns))
+    if missing_columns:
+        raise ValueError(
+            "OHLCV data is missing required columns for Fibonacci context: "
+            f"{', '.join(missing_columns)}"
+        )
+
+    data = dataframe.loc[:, ["open", "high", "low", "close", "volume"]].copy()
+    data = data.dropna(subset=["high", "low"])
+    if data.empty:
+        raise ValueError("OHLCV data is unavailable for Fibonacci context.")
+
+    data = data.sort_index()
+    data["_timestamp"] = pd.to_datetime(data.index, errors="coerce")
+    data = data.dropna(subset=["_timestamp"])
+    if data.empty:
+        raise ValueError("OHLCV timestamps are unavailable for Fibonacci context.")
+
+    data["_session_date"] = data["_timestamp"].dt.date
+    session_dates = list(data["_session_date"].drop_duplicates())
+    if len(session_dates) < 2:
+        raise ValueError(
+            "At least two trading sessions are required to calculate previous-day "
+            "Fibonacci context."
+        )
+
+    today_date = session_dates[-1]
+    previous_date = session_dates[-2]
+    previous_day = data.loc[data["_session_date"] == previous_date]
+    today = data.loc[data["_session_date"] == today_date]
+    latest_candle = today.iloc[-1]
+
+    previous_high = _snapshot_number(previous_day["high"].max())
+    previous_low = _snapshot_number(previous_day["low"].min())
+    previous_close_values = previous_day["close"].dropna()
+    previous_close = (
+        _snapshot_number(previous_close_values.iloc[-1])
+        if not previous_close_values.empty
+        else None
+    )
+    today_high = _snapshot_number(today["high"].max())
+    today_low = _snapshot_number(today["low"].min())
+    current_high = _snapshot_number(latest_candle["high"])
+    current_low = _snapshot_number(latest_candle["low"])
+
+    if previous_high is None or previous_low is None or previous_high <= previous_low:
+        raise ValueError("Previous-day high/low are invalid for Fibonacci context.")
+    if previous_close is None:
+        raise ValueError("Previous-day close is invalid for pivot context.")
+    if today_high is None or today_low is None or today_high <= today_low:
+        raise ValueError("Today high/low are invalid for Fibonacci context.")
+    if current_high is None or current_low is None:
+        raise ValueError("Latest candle high/low are unavailable for Fibonacci context.")
+
+    return {
+        "previous_day": {
+            "date": previous_date.isoformat(),
+            "high": previous_high,
+            "low": previous_low,
+            "close": previous_close,
+        },
+        "today": {
+            "date": today_date.isoformat(),
+            "high": today_high,
+            "low": today_low,
+            "latest_candle_time": _snapshot_timestamp(latest_candle["_timestamp"]),
+            "current_high": current_high,
+            "current_low": current_low,
+            "open": _snapshot_number(latest_candle["open"]),
+            "close": _snapshot_number(latest_candle["close"]),
+            "volume": _snapshot_number(latest_candle["volume"], integer=True),
+        },
+        "swing_high": previous_high,
+        "swing_low": previous_low,
+        "today_high": today_high,
+        "today_low": today_low,
+        "current_high": current_high,
+        "current_low": current_low,
+    }
+
+
+def attach_fibonacci_ohlcv_context(dataframe: pd.DataFrame) -> dict[str, Any]:
+    context = build_fibonacci_ohlcv_context(dataframe)
+    dataframe.attrs[FIBONACCI_OHLCV_CONTEXT_ATTR] = context
+    return context
 
 
 def _get_nested_value(data: dict[str, Any], *path: str) -> Any:
@@ -1194,6 +1800,11 @@ class DataService:
     def get_stock_data(self, symbol: str, interval: str, period: str) -> pd.DataFrame:
         return get_stock_data(symbol, interval, period)
 
+    def build_fibonacci_ohlcv_context(
+        self, dataframe: pd.DataFrame
+    ) -> dict[str, Any]:
+        return attach_fibonacci_ohlcv_context(dataframe)
+
     def get_stock_news(self, symbol: str, limit: int = 10) -> list[dict[str, Any]]:
         return get_stock_news(symbol, limit)
 
@@ -1208,3 +1819,7 @@ class DataService:
         self, symbol: str, expiry: str | None = None
     ) -> dict[str, Any]:
         return get_option_chain(symbol, expiry)
+
+    def get_nse_marketfeed_snapshot(self, symbol: str) -> dict[str, Any]:
+        return get_nse_marketfeed_snapshot(symbol)
+

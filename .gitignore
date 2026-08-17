@@ -20,6 +20,12 @@ out/
 *.log
 api-logs*/
 
+# Local databases
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
 # Azure deployment build outputs
 *.zip
 deployment/deploy-api/

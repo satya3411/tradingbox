@@ -16,7 +16,6 @@ APP_MAIN=$(find "$(pwd)" /home/site/wwwroot /tmp -maxdepth 5 -path "*/app/main.p
 
 if [ -z "$APP_MAIN" ]; then
   echo "Could not locate app/main.py"
-  echo "If files below show paths like app\\main.py, the zip was created with Windows backslashes."
   echo "Files near current directory:"
   find "$(pwd)" -maxdepth 3 -type f -print 2>/dev/null | sort | head -n 80
   exit 1

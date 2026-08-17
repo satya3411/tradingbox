@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AppNavigation from "./components/AppNavigation";
+import { CreditsProvider } from "./context/CreditsContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,8 +16,10 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body suppressHydrationWarning>
-        <AppNavigation />
-        {children}
+        <CreditsProvider>
+          <AppNavigation />
+          {children}
+        </CreditsProvider>
       </body>
     </html>
   );
