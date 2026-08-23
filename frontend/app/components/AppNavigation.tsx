@@ -2,46 +2,143 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { useCredits } from "../context/CreditsContext";
 
-const navItems = [
+type NavItem = {
+  href: string;
+  label: string;
+};
+
+const toolItems: NavItem[] = [
   { href: "/stock-analyzer", label: "Stock Analyzer" },
-  { href: "/advanced-elliott", label: "Advanced Elliott" },
+  { href: "/advanced-elliott", label: "Advanced Elliot" },
   { href: "/advanced-volatility", label: "Advanced Volatility" },
-  { href: "/market-behaviour", label: "Market Behaviour" },
-  { href: "/news", label: "Stock News" },
-  { href: "/market-news", label: "Market News" }
+  { href: "/market-behaviour", label: "Market Behaviour" }
 ];
 
-const profileItems = [{ href: "/profile/credits", label: "Credits" }];
+const demoTradingItems: NavItem[] = [
+  { href: "/mock-trading", label: "Mock Trading" },
+  { href: "/nifty-demo-tick", label: "Nifty Demo Tick" }
+];
+
+const newsItems: NavItem[] = [
+  { href: "/market-news", label: "Market News" },
+  { href: "/news", label: "Stock News" }
+];
+
+const profileItems: NavItem[] = [
+  { href: "/profile", label: "Send Email" },
+  { href: "/profile/credits", label: "Credits" },
+  { href: "/profile/alerts", label: "Alert Settings" },
+  { href: "/profile/broker", label: "Broker Settings" }
+];
+
+function isItemActive(pathname: string, item: NavItem) {
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+function isGroupActive(pathname: string, items: NavItem[]) {
+  return items.some((item) => isItemActive(pathname, item));
+}
+
+function NavDropdown({ label, items }: { label: string; items: NavItem[] }) {
+  const pathname = usePathname() ?? "";
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const isActive = isGroupActive(pathname, items);
+
+  useEffect(() => {
+    setIsOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!dropdownRef.current?.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className="nav-dropdown" ref={dropdownRef}>
+      <button
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        className={`menu-link nav-dropdown-trigger${isActive ? " menu-link-active" : ""}`}
+        onClick={() => setIsOpen((current) => !current)}
+        type="button"
+      >
+        {label}
+      </button>
+      <div
+        className={`nav-submenu${isOpen ? " nav-submenu-open" : ""}`}
+        role="menu"
+        aria-label={`${label} menu`}
+      >
+        {items.map((item) => {
+          const itemActive = isItemActive(pathname, item);
+
+          return (
+            <Link
+              aria-current={itemActive ? "page" : undefined}
+              className={`nav-submenu-link${itemActive ? " nav-submenu-link-active" : ""}`}
+              href={item.href}
+              key={item.href}
+              onClick={() => setIsOpen(false)}
+              role="menuitem"
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default function AppNavigation() {
   const pathname = usePathname() ?? "";
   const { creditsAvailable, isLoading, logout, role } = useCredits();
 
-
   return (
     <header className="app-header">
       <nav className="app-nav" aria-label="Main menu">
-        <Link className="brand-link" href="/stock-analyzer">
+        <Link className="brand-link" href="/marketwatch">
           TradingBox
         </Link>
         <div className="menu-links">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href;
-
-            return (
-              <Link
-                aria-current={isActive ? "page" : undefined}
-                className={`menu-link${isActive ? " menu-link-active" : ""}`}
-                href={item.href}
-                key={item.href}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+          <Link
+            aria-current={pathname === "/marketwatch" ? "page" : undefined}
+            className={`menu-link${
+              pathname === "/marketwatch" ? " menu-link-active" : ""
+            }`}
+            href="/marketwatch"
+          >
+            MarketWatch
+          </Link>
+          <NavDropdown label="Demo Trading" items={demoTradingItems} />
+          <NavDropdown label="Tools" items={toolItems} />
+          <NavDropdown label="News" items={newsItems} />
 
           {role === "guest" ? (
             <Link
@@ -55,34 +152,7 @@ export default function AppNavigation() {
             </Link>
           ) : null}
 
-          <div className="profile-menu">
-            <Link
-              className={`menu-link${
-                pathname.startsWith("/profile") ? " menu-link-active" : ""
-              }`}
-              href="/profile"
-            >
-              Profile
-            </Link>
-            <div className="profile-submenu" aria-label="Profile menu">
-              {profileItems.map((item) => {
-                const isActive = pathname === item.href;
-
-                return (
-                  <Link
-                    aria-current={isActive ? "page" : undefined}
-                    className={`profile-submenu-link${
-                      isActive ? " profile-submenu-link-active" : ""
-                    }`}
-                    href={item.href}
-                    key={item.href}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+          <NavDropdown label="Profile" items={profileItems} />
 
           {role === "user" ? (
             <button
@@ -103,4 +173,3 @@ export default function AppNavigation() {
     </header>
   );
 }
-

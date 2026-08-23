@@ -3,7 +3,8 @@ param(
   [string]$Plan = "tradingbox-plan",
   [string]$FrontendApp = "tradingbox-web-satya",
   [string]$ApiBaseUrl = "https://tradingbox-api-satya.azurewebsites.net",
-  [string]$NodeRuntime = "NODE:22-lts"
+  [string]$NodeRuntime = "NODE:22-lts",
+  [switch]$BuildOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +19,8 @@ Push-Location -LiteralPath $FrontendRoot
 try {
   $PreviousApiBaseUrl = $env:API_BASE_URL
   $env:API_BASE_URL = $ApiBaseUrl
+
+  Remove-Item -Recurse -Force .next -ErrorAction SilentlyContinue
 
   if (-not (Test-Path -LiteralPath "node_modules\next")) {
     npm ci
@@ -41,8 +44,37 @@ New-Item -ItemType Directory .\deploy-frontend | Out-Null
 
 Copy-Item -Path "$FrontendRoot\.next\standalone\*" -Destination .\deploy-frontend -Recurse -Force
 
+foreach ($sourceFolderName in @("context", "styles")) {
+  $sourceFolder = Join-Path $FrontendRoot $sourceFolderName
+  if (Test-Path -LiteralPath $sourceFolder) {
+    Copy-Item -Path $sourceFolder -Destination .\deploy-frontend -Recurse -Force
+  }
+}
+
+$DeployPackageJson = Join-Path $DeploymentRoot "deploy-frontend\package.json"
+if (Test-Path -LiteralPath $DeployPackageJson) {
+  $packageJson = Get-Content -LiteralPath $DeployPackageJson -Raw | ConvertFrom-Json
+  if ($null -eq $packageJson.scripts) {
+    $packageJson | Add-Member -MemberType NoteProperty -Name scripts -Value ([pscustomobject]@{})
+  }
+  $packageJson.scripts.start = "node server.js"
+  $packageJson.scripts.build = "echo Prebuilt Next standalone package - skipping Azure build"
+  $packageJson | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $DeployPackageJson -Encoding utf8
+}
+
 New-Item -ItemType Directory .\deploy-frontend\.next -Force | Out-Null
 Copy-Item -Path "$FrontendRoot\.next\static" -Destination .\deploy-frontend\.next -Recurse -Force
+
+$StandaloneServerChunks = Join-Path $FrontendRoot ".next\standalone\.next\server\chunks"
+$DeployServerRoot = Join-Path $DeploymentRoot "deploy-frontend\.next\server"
+if (Test-Path -LiteralPath $StandaloneServerChunks) {
+  New-Item -ItemType Directory $DeployServerRoot -Force | Out-Null
+  $chunkFiles = Get-ChildItem -LiteralPath $StandaloneServerChunks -File -Filter "*.js"
+  foreach ($chunkFile in $chunkFiles) {
+    Copy-Item -LiteralPath $chunkFile.FullName -Destination (Join-Path $DeployServerRoot $chunkFile.Name) -Force
+  }
+  Write-Host "Copied $($chunkFiles.Count) Next.js server chunks into .next/server for Azure standalone runtime."
+}
 
 if (Test-Path -LiteralPath "$FrontendRoot\public") {
   Copy-Item -Path "$FrontendRoot\public" -Destination .\deploy-frontend -Recurse -Force
@@ -50,7 +82,24 @@ if (Test-Path -LiteralPath "$FrontendRoot\public") {
 
 Remove-Item -Force .\frontend.zip -ErrorAction SilentlyContinue
 tar.exe -a -cf .\frontend.zip -C .\deploy-frontend .
-tar.exe -tf .\frontend.zip | Select-Object -First 20
+$zipEntries = tar.exe -tf .\frontend.zip
+$zipEntries | Select-Object -First 20
+
+if (Test-Path -LiteralPath $StandaloneServerChunks) {
+  foreach ($chunkFile in Get-ChildItem -LiteralPath $StandaloneServerChunks -File -Filter "*.js") {
+    $chunkEntry = ".next/server/$($chunkFile.Name)"
+    $chunkEntryWithDot = "./.next/server/$($chunkFile.Name)"
+    if (($zipEntries -notcontains $chunkEntry) -and ($zipEntries -notcontains $chunkEntryWithDot)) {
+      Write-Error "Frontend package is missing required server chunk: $chunkEntry"
+      exit 1
+    }
+  }
+}
+
+if ($BuildOnly) {
+  Write-Host "BuildOnly enabled. Skipping Azure deployment. Package: $DeploymentRoot\frontend.zip"
+  return
+}
 
 $existingApp = az webapp show --resource-group $ResourceGroup --name $FrontendApp --query name -o tsv 2>$null
 if (-not $existingApp) {

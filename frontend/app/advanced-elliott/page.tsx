@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import SymbolSearchInput from "../components/SymbolSearchInput";
 import { readJsonResponse } from "../utils/http";
@@ -93,10 +93,8 @@ export default function AdvancedElliottPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  async function handleAnalyze(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const trimmedSymbol = symbol.trim() || "NIFTY";
+  const loadElliott = useCallback(async (nextSymbol: string) => {
+    const trimmedSymbol = nextSymbol.trim() || "NIFTY";
     setIsLoading(true);
     setError(null);
 
@@ -122,7 +120,22 @@ export default function AdvancedElliottPage() {
     } finally {
       setIsLoading(false);
     }
+  }, []);
+
+  async function handleAnalyze(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await loadElliott(symbol);
   }
+
+  useEffect(() => {
+    const linkedSymbol = new URLSearchParams(window.location.search).get("symbol");
+    if (!linkedSymbol?.trim()) {
+      return;
+    }
+
+    setSymbol(linkedSymbol.trim().toUpperCase());
+    void loadElliott(linkedSymbol);
+  }, [loadElliott]);
 
   const previousDay = result?.marketfeed.previous_day;
   const today = result?.marketfeed.today;

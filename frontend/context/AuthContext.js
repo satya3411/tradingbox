@@ -1,7 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/router";
+import React, { createContext, useContext, useMemo, useState } from "react";
 
-const AUTH_STORAGE_KEY = "tradingbox_user";
 const AuthContext = createContext(null);
 
 function readStoredUser() {
@@ -9,45 +7,46 @@ function readStoredUser() {
     return null;
   }
 
+  const rawUser = window.localStorage.getItem("tradingbox_user");
+  if (!rawUser) {
+    return null;
+  }
+
   try {
-    const storedUser = localStorage.getItem(AUTH_STORAGE_KEY);
-    return storedUser ? JSON.parse(storedUser) : null;
+    return JSON.parse(rawUser);
   } catch {
-    localStorage.removeItem(AUTH_STORAGE_KEY);
+    window.localStorage.removeItem("tradingbox_user");
     return null;
   }
 }
 
 export function AuthProvider({ children }) {
-  const router = useRouter();
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(readStoredUser);
 
-  useEffect(() => {
-    setUser(readStoredUser());
-  }, []);
-
-  const saveUser = useCallback((nextUser) => {
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
+  function saveUser(nextUser) {
     setUser(nextUser);
-  }, []);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("tradingbox_user", JSON.stringify(nextUser));
+    }
+  }
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(AUTH_STORAGE_KEY);
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("token_type");
+  function clearUser() {
     setUser(null);
-    router.push("/login");
-  }, [router]);
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem("tradingbox_user");
+      window.localStorage.removeItem("access_token");
+      window.localStorage.removeItem("token_type");
+    }
+  }
 
   const value = useMemo(
     () => ({
-      clearUser: logout,
-      isAuthenticated: Boolean(user),
-      logout,
+      clearUser,
+      logout: clearUser,
       saveUser,
       user
     }),
-    [logout, saveUser, user]
+    [user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

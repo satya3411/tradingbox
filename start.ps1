@@ -52,7 +52,8 @@ function Set-DefaultEnv {
     [string]$Value
   )
 
-  if (-not [Environment]::GetEnvironmentVariable($Name, "Process")) {
+  $existingValue = [Environment]::GetEnvironmentVariable($Name, "Process")
+  if (-not $existingValue -or $existingValue -like "your_*" -or $existingValue -like "YOUR_*") {
     Set-Item -Path "Env:$Name" -Value $Value
   }
 }
@@ -87,6 +88,7 @@ Set-DefaultEnv -Name "CREDIT_PRICE_INR" -Value "1"
 Set-DefaultEnv -Name "DEFAULT_CREDIT_USER_ID" -Value "demo-user"
 Set-DefaultEnv -Name "JWT_ALGORITHM" -Value "HS256"
 Set-DefaultEnv -Name "ACCESS_TOKEN_EXPIRE_MINUTES" -Value "30"
+Set-DefaultEnv -Name "SECRET_KEY" -Value "tradingbox-local-dev-secret-change-before-production"
 
 Write-Host "TradingBox API local environment"
 Write-Host "  Project root: $projectRoot"
@@ -97,6 +99,12 @@ Write-Host "  OPENAI_MODEL: $env:OPENAI_MODEL"
 Write-Host "  FINNHUB_API_KEY: $(Get-EnvStatus -Name 'FINNHUB_API_KEY')"
 Write-Host "  GEMINI_API_KEY: $(Get-EnvStatus -Name 'GEMINI_API_KEY')"
 Write-Host "  OPENAI_API_KEY: $(Get-EnvStatus -Name 'OPENAI_API_KEY')"
+Write-Host "  MSTOCK_API_KEY: $(Get-EnvStatus -Name 'MSTOCK_API_KEY')"
+Write-Host "  GMAIL_SENDER_EMAIL: $(Get-EnvStatus -Name 'GMAIL_SENDER_EMAIL')"
+Write-Host "  GMAIL_CLIENT_ID: $(Get-EnvStatus -Name 'GMAIL_CLIENT_ID')"
+Write-Host "  GMAIL_CLIENT_SECRET: $(Get-EnvStatus -Name 'GMAIL_CLIENT_SECRET')"
+Write-Host "  GMAIL_REFRESH_TOKEN: $(Get-EnvStatus -Name 'GMAIL_REFRESH_TOKEN')"
+Write-Host "  MSTOCK_ACCESS_TOKEN optional fallback: $(Get-EnvStatus -Name 'MSTOCK_ACCESS_TOKEN')"
 Write-Host "  CREDITS_DB_PATH: $env:CREDITS_DB_PATH"
 Write-Host "  DATABASE_URL: $(Get-EnvStatus -Name 'DATABASE_URL')"
 Write-Host "  PAYTM_MERCHANT_KEY: $(Get-EnvStatus -Name 'PAYTM_MERCHANT_KEY')"
@@ -118,6 +126,13 @@ if ($env:AI_PROVIDER -eq "openai" -and (Get-EnvStatus -Name "OPENAI_API_KEY") -e
   Write-Warning "OPENAI_API_KEY is not set. /signal/ai will fail until you set it."
 }
 
+
+if ((Get-EnvStatus -Name "MSTOCK_API_KEY") -eq "missing") {
+  Write-Warning "Broker login requires MSTOCK_API_KEY. User id, password, and TOTP are entered on Profile > Broker Settings."
+}
+if ((Get-EnvStatus -Name "GMAIL_SENDER_EMAIL") -eq "missing" -or (Get-EnvStatus -Name "GMAIL_CLIENT_ID") -eq "missing" -or (Get-EnvStatus -Name "GMAIL_CLIENT_SECRET") -eq "missing" -or (Get-EnvStatus -Name "GMAIL_REFRESH_TOKEN") -eq "missing") {
+  Write-Warning "Gmail OAuth settings are not fully set. /sendmail will fail until GMAIL_SENDER_EMAIL, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, and GMAIL_REFRESH_TOKEN are configured."
+}
 
 if ((Get-EnvStatus -Name "PAYTM_MERCHANT_KEY") -eq "missing") {
   Write-Warning "PAYTM_MERCHANT_KEY is not set. Verified Paytm callbacks will not add paid credits."

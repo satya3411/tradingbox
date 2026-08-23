@@ -74,6 +74,36 @@ class UserResponse(BaseModel):
     email: EmailStr
     credits: int
     created_at: datetime
+class BrokerSettingsStatusResponse(BaseModel):
+    provider: str
+    authenticated_username: str
+    api_key_configured: bool
+    broker_user_id: str | None = None
+    access_token_configured: bool
+    access_token_source: Literal["user_login", "environment", "missing"] = "missing"
+    endpoint: str | None = None
+    rest_base_url: str | None = None
+
+
+class BrokerLoginRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, max_length=80, examples=["your_mstock_user_id"])
+    password: str = Field(..., min_length=1, max_length=128, examples=["your_broker_password"])
+    verification_method: Literal["otp", "totp"] = Field("totp", examples=["totp"])
+    otp: str | None = Field(None, min_length=6, max_length=8, examples=["123456"])
+    totp: str | None = Field(None, min_length=6, max_length=8, examples=["123456"])
+
+    def verification_code(self) -> str:
+        return (self.totp if self.verification_method == "totp" else self.otp) or self.otp or self.totp or ""
+
+
+class BrokerLoginResponse(BaseModel):
+    status: Literal["success"] = "success"
+    message: str
+    provider: str
+    broker_user_id: str
+    access_token_configured: bool
+    access_token_source: Literal["user_login"] = "user_login"
+    authenticated_username: str
 
 
 class AuthSessionResponse(BaseModel):
@@ -82,3 +112,32 @@ class AuthSessionResponse(BaseModel):
     user_id: int | None = None
     username: str | None = None
     email: EmailStr | None = None
+
+
+class SendMailRequest(BaseModel):
+    recipient: EmailStr = Field(..., examples=["recipient@example.com"])
+    subject: str = Field(..., min_length=1, max_length=180, examples=["TradingBox update"])
+    body: str = Field(..., min_length=1, max_length=10000, examples=["Hello from TradingBox."])
+
+
+class SendMailResponse(BaseModel):
+    status: Literal["success"] = "success"
+    message: str
+    recipient: EmailStr
+    sender: str
+    message_id: str | None = None
+    thread_id: str | None = None
+class AlertDeliverySettingsUpdate(BaseModel):
+    alert_email: EmailStr | None = Field(None, examples=["alerts@example.com"])
+    alert_mobile: str | None = Field(None, max_length=32, examples=["+919876543210"])
+    send_email: bool = True
+    send_mobile: bool = False
+
+
+class AlertDeliverySettingsResponse(BaseModel):
+    status: Literal["success"] = "success"
+    message: str
+    alert_email: EmailStr | None = None
+    alert_mobile: str | None = None
+    send_email: bool
+    send_mobile: bool

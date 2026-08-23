@@ -30,6 +30,22 @@ const nextConfig = {
         destination: `${resolvedApiBaseUrl}/credits`
       },
       {
+        source: "/sendmail",
+        destination: `${resolvedApiBaseUrl}/sendmail`
+      },
+      {
+        source: "/set_alert/",
+        destination: `${resolvedApiBaseUrl}/set_alert/`
+      },
+      {
+        source: "/alert-settings",
+        destination: `${resolvedApiBaseUrl}/alert-settings`
+      },
+      {
+        source: "/alerts",
+        destination: `${resolvedApiBaseUrl}/alerts`
+      },
+      {
         source: "/use-credit",
         destination: `${resolvedApiBaseUrl}/use-credit`
       },
@@ -72,6 +88,10 @@ const nextConfig = {
       {
         source: "/volatility/:path*",
         destination: `${resolvedApiBaseUrl}/volatility/:path*`
+      },
+      {
+        source: "/broker/:path*",
+        destination: `${resolvedApiBaseUrl}/broker/:path*`
       },
       {
         source: "/market/:path*",

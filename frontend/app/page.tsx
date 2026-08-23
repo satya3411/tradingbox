@@ -1,5 +1,5 @@
-import SignalAnalyzer from "./components/SignalAnalyzer";
+import { redirect } from "next/navigation";
 
-export default function Home() {
-  return <SignalAnalyzer title="Signal Analyzer" />;
+export default function HomePage() {
+  redirect("/marketwatch");
 }

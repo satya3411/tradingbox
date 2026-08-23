@@ -25,7 +25,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
@@ -118,22 +119,25 @@ a {
 .nav-credit-pill-user strong {
   color: var(--success);
 }
-.profile-menu {
+.nav-dropdown {
   position: relative;
   display: inline-flex;
 }
 
-.profile-menu > .menu-link {
-  cursor: default;
+.nav-dropdown-trigger,
+.nav-logout-button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
-.profile-submenu {
+.nav-submenu {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
   z-index: 30;
   display: none;
-  min-width: 168px;
+  min-width: 188px;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px;
@@ -141,23 +145,29 @@ a {
   box-shadow: 0 16px 30px rgba(23, 32, 42, 0.12);
 }
 
-.profile-menu:hover .profile-submenu,
-.profile-menu:focus-within .profile-submenu {
+.nav-dropdown:hover .nav-submenu,
+.nav-dropdown:focus-within .nav-submenu,
+.nav-submenu-open {
   display: grid;
 }
 
-.profile-submenu-link {
+.nav-submenu-link {
   border-radius: 6px;
   padding: 9px 10px;
   color: var(--muted);
   font-size: 0.9rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
-.profile-submenu-link:hover,
-.profile-submenu-link-active {
+.nav-submenu-link:hover,
+.nav-submenu-link-active {
   background: #eff4ff;
   color: var(--accent-strong);
+}
+
+.profile-menu > .menu-link {
+  cursor: pointer;
 }
 .credits-dashboard {
   display: grid;
@@ -347,6 +357,296 @@ a {
   color: var(--text);
 }
 
+
+
+.alert-settings-card {
+  align-content: start;
+}
+
+.alert-settings-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+}
+
+.alert-settings-header h2 {
+  margin: 5px 0 0;
+  color: var(--text);
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.alert-settings-form {
+  display: grid;
+  gap: 16px;
+}
+
+.alert-channel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.alert-channel-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  background: #f8fafc;
+  cursor: pointer;
+}
+
+.alert-channel-card input {
+  width: 18px;
+  min-height: auto;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.alert-channel-card span {
+  display: grid;
+  gap: 4px;
+}
+
+.alert-channel-card strong {
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.alert-channel-card em {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-style: normal;
+  font-weight: 750;
+  line-height: 1.35;
+}
+.broker-settings-card {
+  align-content: start;
+}
+
+.broker-settings-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.broker-status-item {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  background: #f8fafc;
+}
+
+.broker-status-ok,
+.broker-status-missing {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 28px;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.broker-status-ok {
+  background: #ecfdf3;
+  color: var(--success);
+}
+
+.broker-status-missing {
+  background: #fff7ed;
+  color: var(--warning);
+}
+
+.broker-settings-form {
+  display: grid;
+  gap: 14px;
+}
+
+.broker-settings-form label {
+  display: grid;
+  gap: 7px;
+}
+
+.broker-settings-form input {
+  min-height: 46px;
+}
+
+.broker-validation-result {
+  display: grid;
+  gap: 6px;
+  border: 1px solid rgba(2, 122, 72, 0.24);
+  border-radius: 8px;
+  padding: 14px;
+  background: #ecfdf3;
+  color: var(--success);
+  font-weight: 800;
+}
+
+.broker-validation-result strong {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.broker-validation-result span {
+  font-size: 0.86rem;
+}
+.profile-mail-card {
+  display: grid;
+  width: min(720px, 100%);
+  gap: 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 22px;
+  background: var(--surface);
+}
+
+.profile-mail-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+}
+
+.profile-mail-card-header h2 {
+  margin: 5px 0 0;
+  color: var(--text);
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.profile-mail-secondary-link {
+  display: inline-flex;
+  min-height: 38px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: #ffffff;
+  color: var(--accent-strong);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.profile-mail-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.profile-mail-secondary-link:hover {
+  background: #eff4ff;
+}
+
+.profile-mail-token-button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.profile-mail-token-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.profile-mail-form {
+  display: grid;
+  gap: 16px;
+}
+
+.profile-mail-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.profile-mail-form label {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+
+.profile-mail-form input,
+.profile-mail-form textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #ffffff;
+  color: var(--text);
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.profile-mail-form input:focus,
+.profile-mail-form textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.profile-mail-form input {
+  min-height: 48px;
+}
+
+.profile-mail-form textarea {
+  min-height: 180px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.profile-mail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mail-send-button,
+.mail-clear-button {
+  display: inline-flex;
+  min-width: 120px;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 0 18px;
+}
+
+.button-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #ffffff;
+  border-radius: 999px;
+  animation: mail-spinner 0.75s linear infinite;
+}
+
+.mail-toast-region {
+  min-height: 24px;
+}
+
+.mail-toast {
+  margin: 0;
+}
+
+@keyframes mail-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .secondary-button:hover:not(:disabled) {
   background: #eef2f7;
 }
@@ -369,7 +669,7 @@ a {
   padding: 0 14px;
   color: var(--accent-strong);
 }
-.page-shell {
+  .page-shell {
   min-height: 100vh;
   padding: 48px 20px;
 }
@@ -1314,11 +1614,11 @@ button:disabled {
   .menu-link {
     flex: 0 0 auto;
   }
-  .profile-menu {
+  .nav-dropdown {
     flex: 0 0 auto;
   }
 
-  .profile-submenu {
+  .nav-submenu {
     right: auto;
     left: 0;
   }
@@ -1331,7 +1631,7 @@ button:disabled {
   }
 
 
-.page-shell {
+  .page-shell {
     padding: 28px 16px;
   }
 
@@ -1343,47 +1643,29 @@ button:disabled {
   .market-mood-banner,
   .behaviour-summary,
   .behaviour-grid,
-  .news-filter-grid {
+  .news-filter-grid,
+  .profile-mail-field-grid,
+  .alert-channel-grid {
     grid-template-columns: 1fr;
   }
 
-  .chart-panel {
-    padding: 14px;
-  }
-
-  .chart-header {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .chart-badges {
-    justify-content: flex-start;
-  }
-
-  .chart-badge {
-    width: fit-content;
-  }
-
-  .option-sentiment-strip,
-  .volume-confirmation-strip,
-  .trade-level-strip,
-  .confirmation-summary {
+  .profile-mail-card-header,
+  .alert-settings-header,
+  .profile-mail-actions {
+    display: grid;
     grid-template-columns: 1fr;
   }
 
-  .chart-canvas {
-    height: 280px;
-    min-height: 280px;
+  .profile-mail-secondary-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr;
   }
 
-  .chart-canvas-technical {
-    height: 520px;
-    min-height: 520px;
-  }
-
-  h1 {
-    font-size: 1.6rem;
+  .profile-mail-secondary-link,
+  .mail-send-button,
+  .mail-clear-button {
+    width: 100%;
   }
 }
 
@@ -1792,5 +2074,959 @@ button:disabled {
 
   .volatility-section-header {
     display: grid;
+  }
+}
+.marketwatch-panel {
+  width: min(1040px, 100%);
+}
+
+.marketwatch-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.marketwatch-status-pill {
+  display: grid;
+  min-width: 138px;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+  text-align: right;
+}
+
+.marketwatch-status-pill span,
+.marketwatch-table td span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.marketwatch-status-pill strong {
+  color: var(--text);
+  font-size: 0.94rem;
+}
+
+.marketwatch-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 132px 110px auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.marketwatch-toggle {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 46px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: #f8fafc;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.marketwatch-toggle input {
+  width: 16px;
+  min-height: auto;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.marketwatch-remove-button {
+  min-height: 30px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  padding: 0 10px;
+  background: #fff5f5;
+  color: #b91c1c;
+  font-size: 0.78rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.marketwatch-remove-button:hover {
+  background: #fee2e2;
+}
+
+.marketwatch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.marketwatch-alert-form {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.marketwatch-alert-form input,
+.marketwatch-alert-form select {
+  min-height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #ffffff;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 850;
+}
+
+.marketwatch-alert-form input {
+  width: 82px;
+  padding: 0 8px;
+}
+
+.marketwatch-alert-form select {
+  width: 82px;
+  padding: 0 6px;
+}
+
+.marketwatch-alert-button {
+  min-height: 30px;
+  border: 1px solid #bfdbfe;
+  border-radius: 7px;
+  padding: 0 10px;
+  background: #eff6ff;
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.marketwatch-alert-button:hover {
+  background: #dbeafe;
+}
+
+.marketwatch-alert-status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 0.7rem !important;
+  font-weight: 950 !important;
+  line-height: 1.2;
+}
+
+.marketwatch-alert-status-active {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: var(--accent-strong) !important;
+}
+
+.marketwatch-alert-status-triggered {
+  border-color: #bbf7d0;
+  background: #ecfdf3;
+  color: var(--success) !important;
+}
+
+.marketwatch-alert-status-empty {
+  border-color: var(--border);
+  background: #f8fafc;
+  color: var(--muted) !important;
+}
+.marketwatch-warning-message {
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #fff7ed;
+  color: var(--warning);
+  font-weight: 800;
+}
+
+.marketwatch-alert-message {
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #ecfdf3;
+  color: var(--success);
+  font-weight: 850;
+}
+
+.marketwatch-alert-toasts {
+  display: grid;
+  gap: 8px;
+}
+
+.marketwatch-alert-toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #eff6ff;
+  color: var(--text);
+  font-weight: 850;
+}
+
+.marketwatch-alert-toast strong {
+  color: var(--accent-strong);
+}
+
+.marketwatch-alert-toast span {
+  color: var(--text) !important;
+}
+
+.marketwatch-alert-toast em {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 0.82rem;
+}
+
+
+.marketwatch-alerts-panel {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  background: #ffffff;
+}
+
+.marketwatch-alerts-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.marketwatch-alerts-panel-header div {
+  display: grid;
+  gap: 2px;
+}
+
+.marketwatch-alerts-panel-header span,
+.marketwatch-alert-item-price span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.marketwatch-alerts-panel-header strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.marketwatch-alerts-panel-header button,
+.marketwatch-secondary-button {
+  min-height: 40px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 0 14px;
+  background: #eff6ff;
+  color: var(--accent-strong);
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.marketwatch-alerts-panel-header button:hover:not(:disabled),
+.marketwatch-secondary-button:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.marketwatch-alerts-list {
+  display: grid;
+  gap: 8px;
+}
+
+.marketwatch-alert-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(120px, 0.5fr) max-content;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  background: #f8fafc;
+}
+
+.marketwatch-alert-item-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.marketwatch-alert-item-main strong {
+  color: var(--text);
+  font-size: 0.96rem;
+}
+
+.marketwatch-alert-item-price {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.marketwatch-alert-item-price strong {
+  color: var(--text);
+  font-size: 0.96rem;
+}
+
+.marketwatch-alert-delete-button {
+  min-height: 34px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 0 12px;
+  background: #fff5f5;
+  color: #b91c1c;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.marketwatch-alert-delete-button:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.marketwatch-alert-delete-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.marketwatch-alerts-empty {
+  margin: 0;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  color: var(--muted);
+  font-weight: 850;
+}
+.marketwatch-alert-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.marketwatch-alert-dialog {
+  display: grid;
+  width: min(480px, 100%);
+  gap: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
+  padding: 20px;
+  background: #ffffff;
+}
+
+.marketwatch-alert-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+}
+
+.marketwatch-alert-dialog-header h2 {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.marketwatch-dialog-eyebrow {
+  margin: 0;
+  color: var(--accent-strong);
+  font-size: 0.76rem;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.marketwatch-dialog-close-button {
+  min-width: 34px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 950;
+}
+
+.marketwatch-dialog-close-button:hover:not(:disabled) {
+  background: #f8fafc;
+  color: var(--text);
+}
+
+.marketwatch-alert-dialog-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 10px;
+  background: #eff6ff;
+}
+
+.marketwatch-alert-dialog-summary strong,
+.marketwatch-alert-dialog-summary span {
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: #ffffff;
+  color: var(--accent-strong) !important;
+  font-size: 0.76rem !important;
+  font-weight: 950 !important;
+}
+
+.marketwatch-alert-dialog-summary em {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.marketwatch-alert-dialog-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.marketwatch-alert-dialog-fields label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 850;
+}
+
+.marketwatch-alert-dialog-fields input,
+.marketwatch-alert-dialog-fields select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: #ffffff;
+  color: var(--text);
+}
+
+.marketwatch-alert-dialog-help {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.marketwatch-alert-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.marketwatch-dialog-secondary-button {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+}
+
+.marketwatch-dialog-secondary-button:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.marketwatch-table-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.marketwatch-table-wrap {
+  overflow-x: auto;
+}
+
+.marketwatch-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 1040px;
+}
+
+.marketwatch-table th,
+.marketwatch-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 13px 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.marketwatch-table th:first-child,
+.marketwatch-table td:first-child {
+  text-align: left;
+}
+
+.marketwatch-table th {
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.marketwatch-table th:hover {
+  background: #60a5fa;
+  color: #ffffff;
+}
+
+.marketwatch-sort-button {
+  display: inline-flex;
+  width: 100%;
+  min-height: auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.marketwatch-table th:first-child .marketwatch-sort-button {
+  justify-content: flex-start;
+}
+
+.marketwatch-sort-button:hover:not(:disabled) {
+  background: transparent;
+  color: inherit;
+}
+
+.marketwatch-sort-button-active {
+  background: transparent;
+  color: var(--accent-strong);
+}
+
+.marketwatch-table th:hover .marketwatch-sort-button,
+.marketwatch-table th:hover .marketwatch-sort-button-active {
+  background: transparent;
+  color: #ffffff;
+}
+
+.marketwatch-sort-button:focus-visible {
+  color: #ffffff;
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.marketwatch-sort-indicator {
+  display: inline-flex;
+  min-width: 10px;
+  justify-content: center;
+  color: currentColor;
+  font-size: 0.78rem;
+}
+
+.marketwatch-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.marketwatch-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.marketwatch-table td {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.marketwatch-table td:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.marketwatch-table td:first-child strong {
+  color: var(--text);
+  font-size: 0.98rem;
+}
+
+.marketwatch-symbol-cell {
+  position: relative;
+}
+
+.marketwatch-symbol-hover {
+  position: relative;
+  display: grid;
+  width: fit-content;
+  min-width: 112px;
+  gap: 4px;
+  outline: none;
+}
+
+.marketwatch-symbol-hover:focus strong {
+  color: var(--accent);
+}
+
+.marketwatch-depth-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 10px);
+  left: 0;
+  display: none;
+  width: min(360px, 82vw);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
+  padding: 12px;
+  background: #ffffff;
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+
+.marketwatch-table tbody tr:hover .marketwatch-depth-popover,
+.marketwatch-symbol-hover:focus .marketwatch-depth-popover,
+.marketwatch-symbol-hover:focus-within .marketwatch-depth-popover {
+  display: block;
+}
+
+.marketwatch-depth-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.marketwatch-depth-header strong {
+  font-size: 0.92rem !important;
+}
+
+.marketwatch-depth-header span,
+.marketwatch-depth-popover p {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.marketwatch-depth-popover p {
+  margin: 0;
+}
+
+.marketwatch-hover-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.marketwatch-hover-metrics > div {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px;
+  background: #f8fafc;
+}
+
+.marketwatch-hover-metrics span {
+  color: var(--muted) !important;
+  font-size: 0.68rem !important;
+  font-weight: 900 !important;
+  text-transform: uppercase;
+}
+
+.marketwatch-hover-metrics strong {
+  color: var(--text) !important;
+  font-size: 0.78rem !important;
+  font-weight: 950;
+}
+
+.marketwatch-hover-alert-status {
+  grid-column: 1 / -1;
+}
+
+.marketwatch-depth-grid {
+  display: grid;
+  grid-template-columns: 1fr 0.9fr 1fr 0.9fr;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.marketwatch-depth-grid > span {
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 900;
+  padding: 8px;
+  text-transform: uppercase;
+}
+
+.marketwatch-depth-row {
+  display: contents;
+}
+
+.marketwatch-depth-row span {
+  border-top: 1px solid var(--border);
+  padding: 8px;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+
+.marketwatch-depth-bid {
+  color: var(--success) !important;
+}
+
+.marketwatch-depth-ask {
+  color: var(--danger) !important;
+}
+
+.marketwatch-change-up {
+  background: #ecfdf3;
+  color: var(--success) !important;
+  font-weight: 950 !important;
+}
+
+.marketwatch-change-down {
+  background: #fef2f2;
+  color: var(--danger) !important;
+  font-weight: 950 !important;
+}
+
+.marketwatch-change-flat {
+  background: #f8fafc;
+  color: var(--muted) !important;
+  font-weight: 900 !important;
+}
+
+.marketwatch-signal-row td {
+  display: table-cell !important;
+  border-bottom: 1px solid var(--border);
+  padding: 0 16px 12px;
+  background: #ffffff;
+  text-align: left !important;
+  white-space: normal;
+}
+
+.marketwatch-table tbody tr.marketwatch-signal-row:hover {
+  background: transparent;
+}
+
+.marketwatch-advanced-signal {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  margin: 0;
+  white-space: normal;
+}
+
+.marketwatch-advanced-signal-muted {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 850;
+}
+
+.marketwatch-signal-strip-label {
+  flex: 0 0 auto;
+  color: var(--muted) !important;
+  font-size: 0.72rem !important;
+  font-weight: 950 !important;
+  text-transform: uppercase;
+}
+
+.marketwatch-elliott-recommendations {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.marketwatch-elliott-recommendation {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: #f8fafc;
+  font-size: 0.7rem;
+  line-height: 1.25;
+}
+
+.marketwatch-elliott-recommendation strong {
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.7rem !important;
+  font-weight: 950;
+  line-height: 1.2;
+}
+
+.marketwatch-elliott-recommendation span,
+.marketwatch-elliott-recommendation em {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.marketwatch-elliott-recommendation mark {
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.7rem;
+  font-weight: 950;
+  line-height: 1.2;
+}
+
+.marketwatch-signal-alert-button {
+  min-height: 24px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  padding: 2px 9px;
+  background: #ffffff;
+  color: var(--accent-strong);
+  font-size: 0.7rem;
+  font-weight: 950;
+  line-height: 1.2;
+}
+
+.marketwatch-signal-alert-button:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.marketwatch-signal-alert-button:disabled {
+  cursor: not-allowed;
+}
+
+.marketwatch-elliott-recommendation-near {
+  border-color: #f59e0b !important;
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.36), 0 0 0 3px rgba(245, 158, 11, 0.14);
+}
+
+.marketwatch-elliott-recommendation-buy {
+  border-color: rgba(2, 122, 72, 0.24);
+  background: #ecfdf3;
+}
+
+.marketwatch-elliott-recommendation-buy strong {
+  background: #d1fae5;
+  color: var(--success) !important;
+}
+
+.marketwatch-elliott-recommendation-sell {
+  border-color: rgba(180, 35, 24, 0.24);
+  background: #fef2f2;
+}
+
+.marketwatch-elliott-recommendation-sell strong {
+  background: #fee2e2;
+  color: var(--danger) !important;
+}
+.marketwatch-signal-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.marketwatch-signal-line span {
+  color: var(--muted) !important;
+  font-size: 0.7rem !important;
+  font-weight: 900 !important;
+  text-transform: uppercase;
+}
+
+.marketwatch-signal-line strong {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: #f8fafc;
+  color: var(--text) !important;
+  font-size: 0.72rem !important;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.marketwatch-signal-line em {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.marketwatch-volatility-high {
+  border-color: #fecaca !important;
+  background: #fef2f2 !important;
+  color: var(--danger) !important;
+}
+
+.marketwatch-volatility-low {
+  border-color: #bbf7d0 !important;
+  background: #ecfdf3 !important;
+  color: var(--success) !important;
+}
+
+.marketwatch-volatility-neutral {
+  border-color: var(--border) !important;
+  background: #f8fafc !important;
+  color: var(--muted) !important;
+}
+@media (max-width: 760px) {
+  .marketwatch-header-row,
+  .marketwatch-input-row {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .marketwatch-status-pill {
+    width: 100%;
+    text-align: left;
+  }
+
+  .marketwatch-actions,
+  .marketwatch-alert-form {
+    justify-content: flex-start;
+  }
+
+  .marketwatch-alert-form {
+    flex-wrap: wrap;
+  }
+
+  .marketwatch-alert-item,
+  .marketwatch-alert-dialog-fields,
+  .marketwatch-alert-dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 }

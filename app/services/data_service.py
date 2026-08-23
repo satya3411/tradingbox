@@ -713,8 +713,66 @@ def _fetch_previous_day_ohlcv_fallback(symbol: str) -> dict[str, Any] | None:
     }
 
 
+
+def _round_snapshot_price(value: Any) -> float | None:
+    number = _nse_number(value)
+    return round(number, 2) if number is not None else None
+
+
+def _is_bse_marketfeed_symbol(symbol: str) -> bool:
+    normalized_symbol = symbol.strip().upper()
+    return (
+        normalized_symbol in {"SENSEX", "^BSESN"}
+        or normalized_symbol.endswith(".BO")
+        or normalized_symbol.startswith("BSE:")
+    )
+
+
+def _build_ohlcv_marketfeed_snapshot(symbol: str) -> dict[str, Any]:
+    normalized_symbol = symbol.strip().upper()
+    current = _fetch_current_ohlcv_fallback(normalized_symbol)
+    previous_day = _fetch_previous_day_ohlcv_fallback(normalized_symbol)
+
+    if not current:
+        raise ValueError(f"Unable to fetch current OHLCV marketfeed for '{normalized_symbol}'.")
+    if not previous_day:
+        raise ValueError(f"Unable to fetch previous-day HLC for '{normalized_symbol}'.")
+
+    today_open = current.get("open")
+    today_wap = current.get("wap")
+    today_open_or_wap = today_wap if today_wap is not None else today_open
+    if today_open_or_wap is None:
+        today_open_or_wap = current.get("latest_price")
+    if today_open_or_wap is None:
+        raise ValueError(f"OHLCV fallback did not return today's open/WAP for '{normalized_symbol}'.")
+
+    return {
+        "symbol": normalized_symbol,
+        "nse_symbol": None,
+        "instrument_type": "index" if normalized_symbol in {"SENSEX", "^BSESN"} else "equity",
+        "data_source": "yfinance_fallback",
+        "current_source": "yfinance_fallback",
+        "current_fallback_reason": "NSE marketfeed is unavailable for BSE/SENSEX symbols; using Yahoo Finance OHLCV.",
+        "api_endpoint": None,
+        "api_params": None,
+        "previous_day": previous_day,
+        "today": {
+            "open": _round_snapshot_price(today_open),
+            "wap": _round_snapshot_price(today_wap),
+            "open_or_wap": _round_snapshot_price(today_open_or_wap),
+            "source": "yfinance_fallback",
+            "latest_price": _round_snapshot_price(current.get("latest_price")),
+            "high": _round_snapshot_price(current.get("today_high")),
+            "low": _round_snapshot_price(current.get("today_low")),
+        },
+    }
+
 def get_nse_marketfeed_snapshot(symbol: str) -> dict[str, Any]:
-    """Fetch current NSE marketfeed data plus previous-day HLC."""
+    """Fetch current marketfeed data plus previous-day HLC."""
+    requested_symbol = symbol.strip().upper()
+    if requested_symbol and _is_bse_marketfeed_symbol(requested_symbol):
+        return _build_ohlcv_marketfeed_snapshot(requested_symbol)
+
     normalized_symbol, nse_symbol, instrument_type = _get_nse_symbol(symbol)
 
     if instrument_type == "index":

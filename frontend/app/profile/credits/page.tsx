@@ -59,12 +59,21 @@ function ProfileCreditsContent() {
       <section className="profile-layout">
         <aside className="profile-sidebar" aria-label="Profile sections">
           <p className="metric-label">Profile</p>
-          <a
+          <Link className="profile-sidebar-link" href="/profile">
+            Send Email
+          </Link>
+          <Link
             className="profile-sidebar-link profile-sidebar-link-active"
             href="/profile/credits"
           >
             Credits
-          </a>
+          </Link>
+          <Link className="profile-sidebar-link" href="/profile/alerts">
+            Alert Settings
+          </Link>
+          <Link className="profile-sidebar-link" href="/profile/broker">
+            Broker Settings
+          </Link>
         </aside>
 
         <div className="profile-content">

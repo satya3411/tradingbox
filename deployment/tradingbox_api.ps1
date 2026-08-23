@@ -12,6 +12,44 @@ $ProjectRoot = Split-Path -Parent $DeploymentRoot
 
 Set-Location -LiteralPath $DeploymentRoot
 
+function Import-LocalEnvFile {
+  param([string]$Path)
+
+  if (-not (Test-Path -LiteralPath $Path)) {
+    return
+  }
+
+  foreach ($rawLine in Get-Content -LiteralPath $Path) {
+    $line = $rawLine.Trim()
+
+    if (-not $line -or $line.StartsWith("#")) {
+      continue
+    }
+
+    if ($line.StartsWith("export ")) {
+      $line = $line.Substring(7).Trim()
+    }
+
+    $separatorIndex = $line.IndexOf("=")
+    if ($separatorIndex -le 0) {
+      continue
+    }
+
+    $name = $line.Substring(0, $separatorIndex).Trim()
+    $value = $line.Substring($separatorIndex + 1).Trim()
+
+    if (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'"))) {
+      $value = $value.Substring(1, $value.Length - 2)
+    }
+
+    if (-not [Environment]::GetEnvironmentVariable($name, "Process")) {
+      Set-Item -Path "Env:$name" -Value $value
+    }
+  }
+}
+
+Import-LocalEnvFile -Path (Join-Path $ProjectRoot ".env")
+
 function Wait-ApiDeployment {
   param(
     [string]$ResourceGroup,
@@ -103,6 +141,14 @@ $creditsResetTimezone = if ($env:CREDITS_RESET_TIMEZONE) { $env:CREDITS_RESET_TI
 $freeDailyCredits = if ($env:FREE_DAILY_CREDITS) { $env:FREE_DAILY_CREDITS } else { "10" }
 $creditPriceInr = if ($env:CREDIT_PRICE_INR) { $env:CREDIT_PRICE_INR } else { "1" }
 $defaultCreditUserId = if ($env:DEFAULT_CREDIT_USER_ID) { $env:DEFAULT_CREDIT_USER_ID } else { "demo-user" }
+$jwtAlgorithm = if ($env:JWT_ALGORITHM) { $env:JWT_ALGORITHM } else { "HS256" }
+$accessTokenExpireMinutes = if ($env:ACCESS_TOKEN_EXPIRE_MINUTES) { $env:ACCESS_TOKEN_EXPIRE_MINUTES } else { "30" }
+$secretKey = if ($env:SECRET_KEY -and $env:SECRET_KEY -notlike "your_*") { $env:SECRET_KEY } else { "" }
+
+if (-not $secretKey) {
+  Write-Error "SECRET_KEY is required for JWT login. Set SECRET_KEY in .env or in this PowerShell session before deploying the API."
+  exit 1
+}
 
 $appSettings = @(
   "SCM_DO_BUILD_DURING_DEPLOYMENT=true",
@@ -116,7 +162,10 @@ $appSettings = @(
   "CREDITS_RESET_TIMEZONE=$creditsResetTimezone",
   "FREE_DAILY_CREDITS=$freeDailyCredits",
   "CREDIT_PRICE_INR=$creditPriceInr",
-  "DEFAULT_CREDIT_USER_ID=$defaultCreditUserId"
+  "DEFAULT_CREDIT_USER_ID=$defaultCreditUserId",
+  "SECRET_KEY=$secretKey",
+  "JWT_ALGORITHM=$jwtAlgorithm",
+  "ACCESS_TOKEN_EXPIRE_MINUTES=$accessTokenExpireMinutes"
 )
 
 if ($env:GEMINI_API_KEY) {

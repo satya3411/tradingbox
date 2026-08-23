@@ -108,6 +108,41 @@ def _ensure_user_columns() -> None:
                 )
             )
 
+        broker_columns = {
+            "broker_user_id": "VARCHAR(80)",
+            "broker_access_token": "VARCHAR(4096)",
+            "broker_refresh_token": "VARCHAR(4096)",
+            "broker_feed_token": "VARCHAR(4096)",
+            "broker_token_updated_at": "TIMESTAMP",
+        }
+        for column_name, column_type in broker_columns.items():
+            if column_name not in columns:
+                statement = (
+                    f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
+                    if dialect == "postgresql"
+                    else f"ALTER TABLE users ADD COLUMN {column_name} {column_type}"
+                )
+                connection.execute(text(statement))
+
+        alert_columns = {
+            "alert_email": "VARCHAR(255)",
+            "alert_mobile": "VARCHAR(32)",
+            "alert_send_email": "BOOLEAN NOT NULL DEFAULT TRUE"
+            if dialect == "postgresql"
+            else "INTEGER NOT NULL DEFAULT 1",
+            "alert_send_mobile": "BOOLEAN NOT NULL DEFAULT FALSE"
+            if dialect == "postgresql"
+            else "INTEGER NOT NULL DEFAULT 0",
+        }
+        for column_name, column_type in alert_columns.items():
+            if column_name not in columns:
+                statement = (
+                    f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
+                    if dialect == "postgresql"
+                    else f"ALTER TABLE users ADD COLUMN {column_name} {column_type}"
+                )
+                connection.execute(text(statement))
+
         connection.execute(
             text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)")
         )
@@ -151,6 +186,53 @@ def initialize_database() -> None:
                 created_at TEXT NOT NULL,
                 PRIMARY KEY (provider, event_id)
             )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS AdvancedSignals (
+                symbol TEXT PRIMARY KEY,
+                elliott_levels TEXT NOT NULL,
+                volatility_signal TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS ix_advanced_signals_updated_at
+            ON AdvancedSignals (updated_at)
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                symbol TEXT NOT NULL,
+                user_id INTEGER,
+                alert_price REAL NOT NULL,
+                direction TEXT NOT NULL CHECK(direction IN ('above', 'below')),
+                status TEXT NOT NULL CHECK(status IN ('active', 'triggered')) DEFAULT 'active'
+            )
+            """
+        )
+        alert_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(alerts)").fetchall()
+        }
+        if "user_id" not in alert_columns:
+            connection.execute("ALTER TABLE alerts ADD COLUMN user_id INTEGER")
+
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS ix_alerts_symbol_status
+            ON alerts (symbol, status)
+            """
+        )
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS ix_alerts_user_status
+            ON alerts (user_id, status)
             """
         )
 

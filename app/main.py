@@ -3,9 +3,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from app.database import SessionLocal, initialize_database
-from app.routes import auth, credits, elliott, indicators, market, payment, search, signal, volatility
+from app.routes import advanced_signals, alert_settings, alerts, auth, broker, credits, elliott, indicators, mail, market, marketwatch, mock_trading, payment, search, signal, volatility
+from app.services.alert_service import run_alert_checker
 from app.services.auth import get_user_from_token
 from app.services.credit_service import (
     get_current_reset_date,
@@ -28,15 +32,18 @@ async def lifespan(app: FastAPI):
     initialize_database()
     reset_expired_user_credits()
     reset_task = asyncio.create_task(run_daily_credit_reset_scheduler())
+    alert_task = asyncio.create_task(run_alert_checker())
 
     try:
         yield
     finally:
-        reset_task.cancel()
-        try:
-            await reset_task
-        except asyncio.CancelledError:
-            pass
+        for task in (reset_task, alert_task):
+            task.cancel()
+        for task in (reset_task, alert_task):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 def _include_router(app: FastAPI, router) -> None:
@@ -115,8 +122,15 @@ def create_app() -> FastAPI:
     _include_router(app, auth.router)
     _include_router(app, market.router)
     _include_router(app, market.market_news_router)
+    _include_router(app, marketwatch.router)
+    _include_router(app, mock_trading.router)
+    _include_router(app, advanced_signals.router)
+    _include_router(app, alerts.router)
+    _include_router(app, alert_settings.router)
+    _include_router(app, mail.router)
     _include_router(app, indicators.router)
     _include_router(app, search.router)
+    _include_router(app, broker.router)
     _include_router(app, elliott.router)
     _include_router(app, volatility.router)
     _include_router(app, signal.router)
